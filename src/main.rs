@@ -36,7 +36,7 @@ fn main() {
     }
     let seed = num("--seed", clock as f32) as u32;
     // The title screen shows the land you left, or a fresh one.
-    let sim = game::Game::load().unwrap_or_else(|_| sim::Sim::new(seed, sim::Rivals::Neighbourly));
+    let sim = game::Game::load().unwrap_or_else(|_| sim::Sim::new(seed, sim::Rivals::Contested));
     let mut g = game::Game::new(sim);
     g.new_seed = seed;
     if let Ok(s) = std::fs::read_to_string(app::settings_path()) {

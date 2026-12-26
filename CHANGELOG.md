@@ -5,7 +5,8 @@ What has changed in each release of Warlords, newest first. The downloads are on
 
 ## Unreleased
 
-Nothing yet.
+### Changed
+- A new land starts with "Rivals" chosen. "Alone" and "Neighbours" are still there on the start screen.
 
 ## 0.1.5 (2026-12-26)
 
