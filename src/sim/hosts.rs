@@ -293,8 +293,27 @@ impl Sim {
             Some(t) => self.villages.iter().map(|v| v.c).filter(|&c| (c - t).length() > TOWN && self.hosts.iter().any(|o| o.realm != realm && o.camped() && (o.pos - c).length() < TOWN)).map(|c| (c, TOWN + 4.0)).collect(),
             None => vec![],
         };
+        // And never through a village that has shut its gates.
+        let closed = self.closed_to(realm, from, o);
+        self.search.closed = closed.iter().map(|&v| {
+            let (c, w) = (self.villages[v].c, self.town(v).wall.clone().unwrap());
+            (c, w.segs.iter().map(|s| (s.a - c).length()).fold(0.0, f32::max) + 1.0, w)
+        }).collect();
         let found = to.map(|t| self.world.path(&mut self.search, from, t, false));
+        self.search.closed.clear();
         self.search.shun.clear();
+        if found == Some(None) && !closed.is_empty() {
+            // Is it the gates that are in the way?
+            let open = self.world.path(&mut self.search, from, to.unwrap(), false);
+            if let Some(v) = open.and_then(|p| self.leads_through(&p, &closed)) {
+                let note = format!("There is no way round {}, and its gates are shut.", self.villages[v].name);
+                let h = self.host_mut(id).unwrap();
+                h.path.clear();
+                (h.order, h.note, h.halted) = (Order::Hold, note, 0.0);
+                (h.bound, h.yields) = (None, false);
+                return;
+            }
+        }
         let path = match found {
             Some(found) => match found {
                 Some(mut p) => {
@@ -314,6 +333,24 @@ impl Sim {
         h.note.clear();
         h.halted = 0.0;
         (h.bound, h.yields) = (None, false);
+    }
+
+    /// Gates that were shut while a host was on its way: it looks for a way round, or stops.
+    fn find_way_round(&mut self, id: u32) {
+        let Some(h) = self.host(id).filter(|h| !h.path.is_empty() && !h.fighting) else { return };
+        let (o, realm, cap, pos) = (h.order, h.realm, h.captain, h.pos);
+        let l = self.closed_to(realm, pos, o);
+        if l.is_empty() {
+            return;
+        }
+        let way: Vec<Vec2> = h.path.iter().rev().copied().collect();
+        let Some(v) = self.leads_through(&way, &l) else { return };
+        self.order(id, o);
+        if self.host(id).is_some_and(|h| h.path.is_empty()) {
+            let to = if self.villages[v].realm == PLAYER || realm == PLAYER { PLAYER } else { realm };
+            let t = format!("{} can go no further: {} has shut its gates, and there is no way round.", self.p(cap).full(), self.villages[v].name);
+            self.tell(What::Clash, pos, Some(cap), to, t);
+        }
     }
 
     /// Nobody marches through a village past a rival host that is resting there. They can come to the
@@ -447,6 +484,7 @@ impl Sim {
             self.keep_ranks(hi);
         }
         if (self.ticks + id as u64) % 20 == 0 {
+            self.find_way_round(id);
             self.host_second(id);
         }
     }

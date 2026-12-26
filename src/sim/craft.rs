@@ -117,6 +117,14 @@ impl Wall {
         }
         odd
     }
+    /// Well inside, and not just grazing the stones.
+    pub fn deep(&self, p: Vec2) -> bool {
+        self.encloses(p) && self.segs.iter().all(|s| {
+            let d = s.b - s.a;
+            let k = ((p - s.a).dot(d) / d.length_squared().max(0.01)).clamp(0.0, 1.0);
+            (s.a + d * k - p).length() > 2.0
+        })
+    }
     pub fn gates(&self) -> impl Iterator<Item = usize> + '_ {
         (0..self.segs.len()).filter(|&i| self.segs[i].part == Part::Gate)
     }
@@ -652,6 +660,28 @@ impl Sim {
         let Some(s) = self.town(v).wall.as_ref().map(|w| w.segs[gate].clone()) else { return };
         let to = s.within(2.4) + s.dir() * if id % 2 == 0 { 1.2 } else { -1.2 };
         self.go(id, Kind::Guard, to, time, gate as u32);
+    }
+
+    /// Villages of others that have shut their gates, where this order does not lead and this place is not.
+    /// They let nobody through who is only on the way to somewhere else.
+    pub(super) fn closed_to(&self, realm: u8, from: Vec2, o: Order) -> Vec<usize> {
+        (0..self.villages.len()).filter(|&v| {
+            if self.villages[v].realm == realm || !self.town(v).shut() {
+                return false;
+            }
+            let w = self.town(v).wall.as_ref().unwrap();
+            let bound = match o {
+                Order::Village(o, _) => o as usize == v,
+                Order::Go(p) => w.encloses(p),
+                Order::Attack(t) => self.host(t).is_some_and(|t| w.encloses(t.pos)),
+                Order::Hold => true,
+            };
+            !bound && !w.encloses(from)
+        }).collect()
+    }
+    /// The first of these villages that a way leads through.
+    pub(super) fn leads_through(&self, way: &[Vec2], l: &[usize]) -> Option<usize> {
+        way.iter().find_map(|&p| l.iter().copied().find(|&v| (self.villages[v].c - p).length() < 90.0 && self.town(v).wall.as_ref().is_some_and(|w| w.deep(p))))
     }
 
     /// The village a host is kept out of, if it has come to a gate that is shut against it.

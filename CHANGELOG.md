@@ -6,6 +6,7 @@ What has changed in each release of Warlords, newest first. The downloads are on
 ## Unreleased
 
 ### Changed
+- A village with walls that has shut its gates lets no host of another lord march through on the way to somewhere else. They go round, or stop if there is no way round. If the gates are shut while they are on the way, they look for another way. This goes for your own hosts too.
 - A new land starts with "Rivals" chosen. "Alone" and "Neighbours" are still there on the start screen.
 
 ## 0.1.5 (2026-12-26)

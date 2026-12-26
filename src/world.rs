@@ -71,6 +71,7 @@ pub struct World {
 #[derive(Default)]
 pub struct Search {
     pub brief: bool, // give up early: not worth a long way round
+    pub closed: Vec<(Vec2, f32, crate::sim::Wall)>, // walls with shut gates, the middle of each and how far it reaches
     pub shun: Vec<(Vec2, f32)>, // places to keep away from, and how far, unless the way round is very long
     g: Vec<f32>,
     came: Vec<u32>,
@@ -717,6 +718,12 @@ impl World {
                     && (self.nav[z as usize * NAV + nx as usize] == 0.0 || self.nav[nz as usize * NAV + x as usize] == 0.0)
                 {
                     continue;
+                }
+                if j != goal && !s.closed.is_empty() {
+                    let p = (vec2(nx as f32, nz as f32) + 0.5) * NAVC;
+                    if s.closed.iter().any(|(q, r, w)| (p - *q).length_squared() < r * r && w.encloses(p)) {
+                        continue;
+                    }
                 }
                 if !s.shun.is_empty() {
                     let p = (vec2(nx as f32, nz as f32) + 0.5) * NAVC;

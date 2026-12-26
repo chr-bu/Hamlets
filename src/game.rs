@@ -847,6 +847,105 @@ mod tests {
         assert!(!told(&s, "beating on"));
     }
 
+    /// A village whose gates are shut, and a host of ours that wants to go from one side of it to the other.
+    fn gates_between(seed: u32, posture: Posture, shut: bool) -> (Sim, usize, u32, glam::Vec2) {
+        let mut s = Sim::new(seed, Rivals::None);
+        let h = s.hosts[0].id;
+        let home = s.villages.iter().position(|v| v.realm == PLAYER).unwrap();
+        for v in (0..s.villages.len()).filter(|&v| v != home) {
+            let (near, c) = (s.villages[v].near.clone(), s.villages[v].c);
+            for &a in &near {
+                for &b in near.iter().filter(|b| **b != a) {
+                    let (a, b) = (s.villages[a as usize].c, s.villages[b as usize].c);
+                    let way = s.world.path(&mut s.search, a, b, false).unwrap();
+                    if way.iter().any(|p| (*p - c).length() < 8.0) {
+                        s.villages[v].realm = 2;
+                        s.set_guard(v, true);
+                        if shut {
+                            s.finish_wall(v);
+                        }
+                        // Where the way comes near the village, and where it is well past.
+                        let i = way.iter().position(|p| (*p - c).length() < 80.0).unwrap();
+                        let to = *way.iter().rev().find(|p| (**p - c).length() < 80.0).unwrap();
+                        let host = s.host_mut(h).unwrap();
+                        (host.pos, host.food, host.posture) = (way[i], 900.0, posture);
+                        for p in s.host(h).unwrap().members.clone().into_iter().chain([s.host(h).unwrap().captain]) {
+                            s.pm(p).pos = way[i];
+                        }
+                        return (s, v, h, to);
+                    }
+                }
+            }
+        }
+        panic!("no way through any village");
+    }
+    /// Marches them there. Whether the captain was ever inside the walls, and whether they got there.
+    fn march(s: &mut Sim, v: usize, h: u32, to: glam::Vec2) -> (bool, bool) {
+        let mut inside = false;
+        for _ in 0..400 {
+            run(s, 1);
+            let Some(x) = s.host(h) else { break };
+            inside |= s.town(v).wall.as_ref().unwrap().deep(x.pos);
+            if (x.pos - to).length() < 3.0 || x.path.is_empty() {
+                break;
+            }
+        }
+        (inside, s.host(h).is_some_and(|x| (x.pos - to).length() < 3.0))
+    }
+
+    #[test]
+    fn nobody_marches_through_shut_gates() {
+        [7u32, 11, 23, 42].into_par_iter().for_each(|seed| {
+            for posture in [Posture::Gentle, Posture::Firm, Posture::Fierce] {
+                let (mut s, v, h, to) = gates_between(seed, posture, true);
+                assert!(s.town(v).shut());
+                s.order(h, Order::Go(to));
+                assert_eq!(march(&mut s, v, h, to), (false, true), "land {seed}, {posture:?}");
+                assert!(!told(&s, "beating on"));
+            }
+            // With the gates open, and at home, the way goes straight through.
+            let (mut s, v, h, to) = gates_between(seed, Posture::Firm, true);
+            s.set_guard(v, false);
+            s.order(h, Order::Go(to));
+            assert_eq!(march(&mut s, v, h, to), (true, true), "land {seed}");
+            let (mut s, v, h, to) = gates_between(seed, Posture::Firm, true);
+            s.villages[v].realm = PLAYER;
+            s.order(h, Order::Go(to));
+            assert_eq!(march(&mut s, v, h, to), (true, true), "land {seed}");
+            // The walls are finished when they are already on the way.
+            let (mut s, v, h, to) = gates_between(seed, Posture::Firm, false);
+            s.order(h, Order::Go(to));
+            run(&mut s, 3);
+            s.finish_wall(v);
+            assert_eq!(march(&mut s, v, h, to), (false, true), "land {seed}");
+        });
+    }
+
+    #[test]
+    fn a_host_stops_where_there_is_no_way_round_shut_gates() {
+        // A wall far too wide to walk round stands in for a village between the sea and the hills.
+        let (mut s, v, h, to) = gates_between(7, Posture::Firm, true);
+        let from = s.host(h).unwrap().pos;
+        s.order(h, Order::Go(to));
+        let c = s.villages[v].c;
+        assert!(!s.host(h).unwrap().path.is_empty());
+        let across = (to - from).normalize().perp();
+        for g in &mut s.craft.towns[v].wall.as_mut().unwrap().segs {
+            for p in [&mut g.a, &mut g.b] {
+                *p += across * (*p - c).dot(across).signum() * 1500.0;
+            }
+        }
+        run(&mut s, 2);
+        let x = s.host(h).unwrap();
+        assert!(x.path.is_empty() && x.order == Order::Hold && x.note.starts_with("There is no way round"), "{}", x.note);
+        assert!(told(&s, "can go no further"));
+        // Asked again, the answer is the same; and it is still possible to go against the village itself.
+        s.order(h, Order::Go(to));
+        assert!(s.host(h).unwrap().path.is_empty());
+        s.order(h, Order::Village(v as u16, Deed::WinOver));
+        assert!(!s.host(h).unwrap().path.is_empty());
+    }
+
     #[test]
     fn the_fierce_must_break_the_gates_under_fire() {
         let (mut s, v, h) = walled(Posture::Fierce, 30);

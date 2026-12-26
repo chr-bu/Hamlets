@@ -262,7 +262,7 @@ pub enum Sky { Clear, Cloudy, Rain, Mist, Snow }
 pub enum Rivals { None, Neighbourly, Contested }
 
 pub use captain::Knack;
-pub use craft::{Craft, Make, Missile, Part};
+pub use craft::{Craft, Make, Missile, Part, Wall};
 pub use hosts::{Deed, Host, Order, Posture};
 pub use market::{Good, Market};
 pub use voyage::{End, Saga};
