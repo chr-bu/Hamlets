@@ -246,7 +246,7 @@ impl Game {
             }
         }
         if self.active.is_none_or(|a| self.sim.host(a).is_none_or(|h| h.realm != PLAYER)) {
-            self.active = self.sim.hosts.iter().find(|h| h.realm == PLAYER && h.militia.is_none()).map(|h| h.id);
+            self.active = self.sim.banners(PLAYER).next().map(|h| h.id);
         }
         if let Sel::Host(h) = self.sel {
             if self.sim.host(h).is_none_or(|h| !self.sim.sees_host(h)) {
@@ -450,7 +450,7 @@ impl Game {
         self.follow = false;
     }
     pub fn next_captain(&mut self) {
-        let l: Vec<u32> = self.sim.hosts.iter().filter(|h| h.realm == PLAYER && h.militia.is_none()).map(|h| h.id).collect();
+        let l: Vec<u32> = self.sim.banners(PLAYER).map(|h| h.id).collect();
         if l.is_empty() {
             return;
         }

@@ -73,7 +73,7 @@ impl Sim {
         Line { name: p.full(), what: self.repute(id), place: near.name.clone(), isle: self.saga.isles.len() as u16, age: p.age(self.day) as u16, end }
     }
     pub(super) fn leads_for_player(&self, id: Pid) -> bool {
-        self.p(id).captain && self.p(id).host.and_then(|h| self.host(h)).is_some_and(|h| h.realm == PLAYER && h.militia.is_none())
+        self.p(id).captain && self.p(id).host.and_then(|h| self.host(h)).is_some_and(|h| h.realm == PLAYER && h.regular())
     }
     /// Fit to take command.
     pub fn fit_to_lead(&self, id: Pid) -> bool {
@@ -117,7 +117,7 @@ impl Sim {
             return;
         }
         self.lords.clear();
-        for h in self.hosts.iter_mut().filter(|h| h.realm != PLAYER && h.militia.is_none()) {
+        for h in self.hosts.iter_mut().filter(|h| h.realm != PLAYER && h.regular()) {
             (h.order, h.posture, h.siege) = (Order::Hold, Posture::Gentle, false);
             h.path.clear();
         }
@@ -127,7 +127,7 @@ impl Sim {
 
     /// Captains who would sail, the most experienced first, and those who would stay behind.
     pub fn retinue(&self) -> (Vec<Pid>, Vec<Pid>) {
-        let mut all: Vec<Pid> = self.hosts.iter().filter(|h| h.realm == PLAYER && h.militia.is_none()).map(|h| h.captain).chain(self.saga.waiting.iter().copied()).collect();
+        let mut all: Vec<Pid> = self.banners(PLAYER).map(|h| h.captain).chain(self.saga.waiting.iter().copied()).collect();
         all.sort_by(|&a, &b| self.experience(b).total_cmp(&self.experience(a)).then(a.cmp(&b)));
         let (mut go, mut stay): (Vec<Pid>, Vec<Pid>) = all.into_iter().partition(|&c| self.p(c).age(self.day) < SETTLES);
         if go.is_empty() && !stay.is_empty() {
@@ -267,7 +267,7 @@ impl Sim {
                 }
                 let Some(home) = (0..n).find(|&v| self.villages[v].realm == realm) else { continue };
                 let c = self.villages[home].c;
-                let next = (0..n).filter(|&v| self.villages[v].realm == 0).min_by(|&a, &b| (self.villages[a].c - c).length().total_cmp(&(self.villages[b].c - c).length()));
+                let next = self.nearest(c, |v| self.villages[v].realm == 0);
                 if let Some(v) = next {
                     self.villages[v].realm = realm;
                     self.villages[v].hearts = [10.0; REALMS];

@@ -4,6 +4,7 @@
 //! gathering several hosts, marching together, choosing between pressure and force, striking at one
 //! enemy at a time, and turning back when it was a bad idea.
 //! None of this is saved. A lord makes new plans soon after a land is loaded.
+use super::hosts::TOWN;
 use super::*;
 
 /// What sets the three apart.
@@ -114,8 +115,8 @@ impl Sim {
             }
             // Whoever is nearest goes, even if that spoils something else.
             let c = self.villages[v].c;
-            let mut near: Vec<(f32, u32)> = self.hosts.iter()
-                .filter(|h| h.realm == realm && h.militia.is_none() && !h.fighting && !(h.yields && h.think > 0.0) && (h.pos - c).length() < 330.0)
+            let mut near: Vec<(f32, u32)> = self.banners(realm)
+                .filter(|h| !h.fighting && !(h.yields && h.think > 0.0) && (h.pos - c).length() < 330.0)
                 .filter(|h| !lord.plans.iter().any(|p| p.hosts.contains(&h.id) && match (p.aim, p.stage) {
                     (Aim::Relieve(_), _) | (_, Stage::Strike) => true,
                     // On the road already: only called back from close by.
@@ -144,7 +145,7 @@ impl Sim {
 
         // Then everybody without a task: some are fit to march, the others see to that first.
         // Nobody walks out of a stand-off on a whim.
-        let idle: Vec<u32> = self.hosts.iter().filter(|h| h.realm == realm && h.militia.is_none() && !h.fighting && h.facing.is_none() && !lord.plans.iter().any(|p| p.hosts.contains(&h.id))).map(|h| h.id).collect();
+        let idle: Vec<u32> = self.banners(realm).filter(|h| !h.fighting && h.facing.is_none() && !lord.plans.iter().any(|p| p.hosts.contains(&h.id))).map(|h| h.id).collect();
         let want = (nat.host as f32 + self.day / YEAR * 5.0).min(28.0) as usize;
         let mut ready = vec![];
         for h in idle {
@@ -178,7 +179,7 @@ impl Sim {
     /// The strongest other realm. When one holds a third of the land, that is everybody's concern.
     fn most_feared(&self, realm: u8) -> u8 {
         let weight = |r: u8| {
-            let arms: f32 = self.hosts.iter().filter(|h| h.realm == r && h.militia.is_none()).map(|h| self.might(h)).sum();
+            let arms: f32 = self.banners(r).map(|h| self.might(h)).sum();
             self.holdings(r) as f32 * 10.0 + arms * 0.4
         };
         (1..REALMS as u8).filter(|&r| r != realm && self.holdings(r) > 0).max_by(|&a, &b| weight(a).total_cmp(&weight(b))).unwrap_or(0)
@@ -189,17 +190,12 @@ impl Sim {
             return;
         }
         // From the village with most hands to spare.
-        let v = (0..self.villages.len()).filter(|&v| self.villages[v].realm == realm).filter(|&v| self.loyal(v)).max_by_key(|&v| self.able(v));
-        if let Some(v) = v.filter(|&v| self.able(v) >= 14) {
+        let v = (0..self.villages.len()).filter(|&v| self.villages[v].realm == realm).filter(|&v| self.loyal(v)).max_by_key(|&v| self.able(v).count());
+        if let Some(v) = v.filter(|&v| self.able(v).count() >= 14) {
             if let Some(h) = self.raise_captain(v, realm) {
                 self.muster(h, v, 6);
             }
         }
-    }
-
-    /// People at home who could take up arms.
-    fn able(&self, v: usize) -> usize {
-        self.villages[v].folk.iter().filter(|&&p| self.p(p).host.is_none() && (16.0..56.0).contains(&self.p(p).age(self.day))).count()
     }
 
     pub fn strength(&self, hosts: &[u32]) -> f32 {
@@ -209,9 +205,9 @@ impl Sim {
     /// The strength of hosts that are in a village to take it, or near and on their way there.
     fn menace(&self, v: usize) -> f32 {
         let (c, realm) = (self.villages[v].c, self.villages[v].realm);
-        self.hosts.iter().filter(|h| h.realm != realm && h.militia.is_none()).filter(|h| {
+        self.hosts.iter().filter(|h| h.realm != realm && h.regular()).filter(|h| {
             let d = (h.pos - c).length();
-            let bound = h.path.first().is_some_and(|e| (*e - c).length() < 24.0);
+            let bound = h.path.first().is_some_and(|e| (*e - c).length() < TOWN);
             let here = d < 32.0 && (h.siege || h.fighting || h.posture != Posture::Gentle || h.order == Order::Village(v as u16, Deed::WinOver));
             here || (bound && d < 170.0 && (h.posture != Posture::Gentle || h.order == Order::Village(v as u16, Deed::WinOver)))
         }).map(|h| self.might(h)).sum()
@@ -232,7 +228,7 @@ impl Sim {
     /// Whether a host would only come to a village to back down before a stronger one that rests there.
     fn outfaced(&self, h: &Host, v: usize) -> bool {
         let c = self.villages[v].c;
-        let there = |own: bool| -> f32 { self.hosts.iter().filter(|o| o.id != h.id && o.militia.is_none() && (o.realm == h.realm) == own && o.path.is_empty() && (o.pos - c).length() < 24.0).map(|o| self.might(o)).sum() };
+        let there = |own: bool| -> f32 { self.hosts.iter().filter(|o| o.id != h.id && (o.realm == h.realm) == own && o.rests_at(c)).map(|o| self.might(o)).sum() };
         there(false) >= (there(true) + self.might(h)) * 1.5
     }
 
@@ -240,9 +236,9 @@ impl Sim {
     /// without this one, and nobody leaves a post for one that is hardly worse off.
     fn post(&self, id: u32, own: &[usize]) -> Option<usize> {
         let h = self.host(id)?;
-        let at = |h: &Host, v: usize| if h.path.is_empty() { (h.pos - self.villages[v].c).length() < 24.0 } else { matches!(h.order, Order::Village(o, _) if o as usize == v) };
+        let at = |h: &Host, v: usize| if h.path.is_empty() { h.at(self.villages[v].c) } else { matches!(h.order, Order::Village(o, _) if o as usize == v) };
         let worth = |v: usize| {
-            let others = self.hosts.iter().filter(|o| o.id != id && o.realm == h.realm && o.militia.is_none() && at(o, v)).count();
+            let others = self.banners(h.realm).filter(|o| o.id != id && at(o, v)).count();
             let kept = if self.loyalty(v) < loyal::SULLEN { others as f32 * 40.0 } else { 0.0 };
             self.exposed(v, h.realm) - kept + if at(h, v) { 15.0 } else { 0.0 }
         };
@@ -270,7 +266,7 @@ impl Sim {
         let h = self.host(h).unwrap();
         let armed = Make::ALL.iter().filter(|m| m.weapon()).map(|&m| self.armed(h, m)).sum::<usize>();
         // Weapons are worth waiting for when they are there to be handed out.
-        let rack = self.villages.iter().position(|v| v.realm == h.realm && (v.c - h.pos).length() < 24.0).map_or(0, |v| self.town(v).weapons());
+        let rack = self.villages.iter().position(|v| v.realm == h.realm && h.at(v.c)).map_or(0, |v| self.town(v).weapons());
         h.size() * 5 >= want * 4 && h.food >= h.size() as f32 * 1.6 && (rack == 0 || armed >= h.size())
     }
 
@@ -287,8 +283,8 @@ impl Sim {
             let far = (vil.c - pos).length() * 0.12;
             let racks = self.town(v).weapons() as f32 * 1.5;
             match deed {
-                Deed::Muster if vil.hearts[vil.realm as usize] < loyal::LOYAL + 8.0 || self.able(v) < 12 => f32::MIN,
-                Deed::Muster => self.able(v) as f32 + racks - far,
+                Deed::Muster if vil.hearts[vil.realm as usize] < loyal::LOYAL + 8.0 || self.able(v).count() < 12 => f32::MIN,
+                Deed::Muster => self.able(v).count() as f32 + racks - far,
                 Deed::Provision => vil.food * 0.05 - far,
                 _ => racks - far,
             }
@@ -299,7 +295,7 @@ impl Sim {
             // Nobody left to ask. A small lord makes do with a small host.
             return size < 7;
         }
-        if deed == Deed::Visit && (self.villages[v].c - pos).length() < 24.0 {
+        if deed == Deed::Visit && (self.villages[v].c - pos).length() < TOWN {
             return true; // already waiting by the rack
         }
         self.host_mut(id).unwrap().think = 25.0;
@@ -310,7 +306,7 @@ impl Sim {
     // ------------------------------------------------- choosing what to go for
     /// What it would take to get a village: against pressure, and against force.
     fn price(&self, v: usize, realm: u8) -> (f32, f32) {
-        let hosts: f32 = self.foes_near(self.villages[v].c, realm, 60.0).iter().filter_map(|&h| self.host(h)).filter(|h| h.militia.is_none()).map(|h| self.might(h)).sum();
+        let hosts: f32 = self.foes_near(self.villages[v].c, realm, 60.0).iter().filter_map(|&h| self.host(h)).filter(|h| h.regular()).map(|h| self.might(h)).sum();
         // No show of strength opens the gates of a village that stands by its lord.
         (if self.stands(v) { f32::INFINITY } else { self.guard_might(v) + hosts }, self.storm(v) + hosts)
     }
@@ -331,7 +327,7 @@ impl Sim {
             if vil.realm != 0 && self.loyalty(v) < loyal::SULLEN {
                 continue;
             }
-            let near = (0..total).filter(|&o| self.villages[o].realm == realm && self.world.connected(vil.c, self.villages[o].c)).min_by(|&a, &b| (self.villages[a].c - vil.c).length().total_cmp(&(self.villages[b].c - vil.c).length()));
+            let near = self.nearest_on_foot(vil.c, |o| self.villages[o].realm == realm);
             let Some(rally) = near else { continue };
             let far = (self.villages[rally].c - vil.c).length();
             let (press, force) = self.price(v, realm);
@@ -428,7 +424,7 @@ impl Sim {
             for &h in &c.hosts {
                 self.send(h, Order::Village(c.rally as u16, Deed::Visit), Posture::Gentle);
             }
-            if c.hosts.iter().all(|&h| here(self, h, rally, 24.0)) || c.time > 130.0 {
+            if c.hosts.iter().all(|&h| here(self, h, rally, TOWN)) || c.time > 130.0 {
                 (c.stage, c.time) = (Stage::March, 0.0);
             }
             return true;

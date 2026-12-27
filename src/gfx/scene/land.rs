@@ -196,7 +196,7 @@ pub(super) fn walls(pic: &mut View, d: &mut Decor) {
         };
         // And one that opens to nobody shuts when a stranger comes up to it.
         let foreign: Vec<Vec2> = if !s.holds_out(vi) { vec![] } else {
-            s.hosts.iter().filter(|h| h.realm != v.realm && h.militia.is_none() && (h.pos - v.c).length() < 90.0 && !wall.encloses(h.pos)).map(|h| h.pos).collect()
+            s.hosts.iter().filter(|h| h.realm != v.realm && h.regular() && (h.pos - v.c).length() < 90.0 && !wall.encloses(h.pos)).map(|h| h.pos).collect()
         };
         let beaten = alarm.and_then(|a| a.gate).filter(|_| s.ticks < town.siege + 60 && town.siege > 0);
         for (i, g) in wall.segs.iter().enumerate() {

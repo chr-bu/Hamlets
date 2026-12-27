@@ -294,7 +294,7 @@ impl Sim {
             self.pm(id).remember(day, line);
         }
         if done {
-            let wanted = realm == PLAYER && self.hosts.iter().any(|h| h.realm == PLAYER && h.militia.is_none() && [h.captain].iter().chain(&h.members).any(|&p| self.gear(p).is_none()));
+            let wanted = realm == PLAYER && self.banners(PLAYER).any(|h| [h.captain].iter().chain(&h.members).any(|&p| self.gear(p).is_none()));
             let text = if m.weapon() { format!("The rack at the smithy in {vn} is full of {}.{}", s.many, if wanted { " A host that rests there will take them up." } else { "" }) } else { format!("There is a new plough for every field in {vn}.") };
             self.tell(What::Work, c, Some(id), realm, text);
             if !m.weapon() {
@@ -755,7 +755,7 @@ impl Sim {
         if up.len() < want {
             let more: Vec<Pid> = self.villages[v].folk.iter().copied().filter(|p| {
                 let q = self.p(*p);
-                !up.contains(p) && q.host.is_none() && !q.afloat && q.health > 60.0 && (16.0..56.0).contains(&q.age(day)) && !q.is(Trait::Timid)
+                !up.contains(p) && q.host.is_none() && !q.afloat && q.health > 60.0 && q.of_age(day) && !q.is(Trait::Timid)
             }).take(want - up.len()).collect();
             for p in more {
                 self.pm(p).carry = Item::None;
@@ -794,7 +794,7 @@ impl Sim {
         self.pm(cap).remember(day, format!("Was beaten back from the gates of {vn}."));
         self.pm(cap).mood = (self.p(cap).mood - 10.0).max(5.0);
         self.host_mut(id).unwrap().siege = false;
-        let near = |s: &Self| (0..s.villages.len()).filter(|&o| s.villages[o].realm == realm && s.world.connected(pos, s.villages[o].c)).min_by(|&a, &b| (s.villages[a].c - pos).length().total_cmp(&(s.villages[b].c - pos).length()));
+        let near = |s: &Self| s.nearest_on_foot(pos, |o| s.villages[o].realm == realm);
         if let Some(o) = near(self) {
             self.order(id, Order::Village(o as u16, Deed::Visit));
         }

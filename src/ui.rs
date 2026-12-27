@@ -190,7 +190,7 @@ fn retinue(ui: &mut egui::Ui, g: &mut Game, next: &mut Option<Sel>) {
             ui.label(RichText::new(format!("{}, {}", s.p(c).age(s.day) as u32, s.repute(c))).small());
         };
         head(ui, "In command");
-        for h in s.hosts.iter().filter(|h| h.realm == PLAYER && h.militia.is_none()) {
+        for h in s.banners(PLAYER) {
             one(ui, h.captain);
         }
         if !s.saga.waiting.is_empty() {
@@ -994,7 +994,7 @@ fn host(ui: &mut egui::Ui, g: &mut Game, h: u32, next: &mut Option<Sel>) {
 }
 
 fn captains(ctx: &egui::Context, g: &mut Game) {
-    let l: Vec<Host> = g.sim.hosts.iter().filter(|h| h.realm == PLAYER && h.militia.is_none()).cloned().collect();
+    let l: Vec<Host> = g.sim.banners(PLAYER).cloned().collect();
     if l.is_empty() {
         return;
     }
@@ -1295,7 +1295,7 @@ fn minimap(ctx: &egui::Context, g: &mut Game) {
             for x in &g.sim.watch.spies {
                 p.circle(at(g.sim.p(x.id).pos), 2.8, Color32::from_rgb(20, 20, 26), Stroke::new(1.5_f32, realm_col(PLAYER).lerp_to_gamma(Color32::WHITE, 0.5)));
             }
-            let others = g.sim.hosts.iter().filter(|h| h.militia.is_none() && Some(h.id) != g.active && !unseen.contains(&h.id));
+            let others = g.sim.hosts.iter().filter(|h| h.regular() && Some(h.id) != g.active && !unseen.contains(&h.id));
             for h in others.chain(chosen) {
                 p.circle(at(h.pos), 4.0, realm_col(h.realm), Stroke::new(1.5_f32, Color32::WHITE));
             }

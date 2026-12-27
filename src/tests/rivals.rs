@@ -173,7 +173,7 @@ fn hosts_without_a_task_stay_at_their_posts() {
                 h.food = 200.0;
             }
             run(&mut s, 1);
-            let now: Vec<_> = s.hosts.iter().filter(|h| h.realm == 4 && h.militia.is_none()).map(|h| (h.id, h.order)).collect();
+            let now: Vec<_> = s.hosts.iter().filter(|h| h.realm == 4 && h.regular()).map(|h| (h.id, h.order)).collect();
             if second > 120 {
                 turns += now.iter().filter(|n| matches!(n.1, Order::Village(..)) && !last.contains(n)).count();
             }

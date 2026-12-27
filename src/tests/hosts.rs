@@ -205,7 +205,7 @@ fn a_fierce_attack_resolves() {
     for _ in 0..20 * 60 * 6 {
         s.tick();
     }
-    assert!(s.hosts.iter().all(|h| !h.fighting && h.militia.is_none()), "still fighting");
+    assert!(s.hosts.iter().all(|h| !h.fighting && h.regular()), "still fighting");
     assert!(s.events.iter().any(|e| e.what == What::Clash));
     for e in s.events.iter().filter(|e| matches!(e.what, What::Clash | What::Rule | What::Death)) {
         println!("{}", e.text);

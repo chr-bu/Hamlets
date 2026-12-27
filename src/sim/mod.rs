@@ -129,6 +129,10 @@ impl Person {
     pub fn age(&self, day: f32) -> f32 {
         (self.dead.unwrap_or(day) - self.born) / YEAR
     }
+    /// Old enough to take up arms, and not too old.
+    pub fn of_age(&self, day: f32) -> bool {
+        (16.0..56.0).contains(&self.age(day))
+    }
     pub fn is(&self, t: Trait) -> bool {
         self.traits.contains(&t)
     }
@@ -342,6 +346,19 @@ impl Sim {
     }
     pub fn pm(&mut self, id: Pid) -> &mut Person {
         &mut self.people[id as usize]
+    }
+    /// The nearest village that will do.
+    pub fn nearest(&self, p: Vec2, will_do: impl Fn(usize) -> bool) -> Option<usize> {
+        let far = |v: usize| (self.villages[v].c - p).length();
+        (0..self.villages.len()).filter(|&v| will_do(v)).min_by(|&a, &b| far(a).total_cmp(&far(b)))
+    }
+    /// The same, where there is a way by land.
+    pub fn nearest_on_foot(&self, p: Vec2, will_do: impl Fn(usize) -> bool) -> Option<usize> {
+        self.nearest(p, |v| will_do(v) && self.world.connected(p, self.villages[v].c))
+    }
+    /// Those at home in a village who could take up arms.
+    pub fn able(&self, v: usize) -> impl Iterator<Item = Pid> + '_ {
+        self.villages[v].folk.iter().copied().filter(|&p| self.p(p).host.is_none() && self.p(p).of_age(self.day))
     }
     pub fn realm_of(&self, id: Pid) -> u8 {
         let p = self.p(id);

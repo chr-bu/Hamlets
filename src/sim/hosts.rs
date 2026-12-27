@@ -59,14 +59,25 @@ pub struct Host {
 }
 
 /// How far from the middle of a village a host still counts as being there.
-const TOWN: f32 = 24.0;
+pub(super) const TOWN: f32 = 24.0;
 
 impl Host {
     pub fn size(&self) -> usize {
         self.members.len() + 1
     }
-    fn camped(&self) -> bool {
-        self.path.is_empty() && !self.fighting && self.militia.is_none()
+    /// Under a captain's banner, and not villagers who defend their home.
+    pub fn regular(&self) -> bool {
+        self.militia.is_none()
+    }
+    /// In or beside the village with this middle.
+    pub fn at(&self, c: Vec2) -> bool {
+        (self.pos - c).length() < TOWN
+    }
+    pub fn rests_at(&self, c: Vec2) -> bool {
+        self.regular() && self.path.is_empty() && self.at(c)
+    }
+    pub(super) fn camped(&self) -> bool {
+        self.path.is_empty() && !self.fighting && self.regular()
     }
     pub fn describe(&self, s: &Sim) -> String {
         if let Some(f) = self.facing.filter(|_| self.camped()).and_then(|f| s.host(f.0)) {
@@ -105,9 +116,17 @@ impl Sim {
     pub fn host_mut(&mut self, id: u32) -> Option<&mut Host> {
         self.hosts.iter_mut().find(|h| h.id == id)
     }
+    /// The hosts of a realm.
+    pub fn banners(&self, realm: u8) -> impl Iterator<Item = &Host> {
+        self.hosts.iter().filter(move |h| h.realm == realm && h.regular())
+    }
+    /// The village somebody is in or beside.
+    pub fn village_at(&self, p: Vec2) -> Option<usize> {
+        self.villages.iter().position(|v| (v.c - p).length() < TOWN)
+    }
     /// Hosts of other realms in or beside a village.
     pub fn strangers(&self, v: usize, realm: u8) -> Vec<&Host> {
-        self.hosts.iter().filter(|h| h.realm != realm && h.militia.is_none() && (h.pos - self.villages[v].c).length() < 24.0).collect()
+        self.hosts.iter().filter(|h| h.realm != realm && h.regular() && h.at(self.villages[v].c)).collect()
     }
     pub fn holdings(&self, realm: u8) -> usize {
         self.villages.iter().filter(|v| v.realm == realm).count()
@@ -116,7 +135,7 @@ impl Sim {
         (1 + (0..self.villages.len()).filter(|&v| self.villages[v].realm == realm && self.loyal(v)).count() / 2).min(6)
     }
     pub fn captains(&self, realm: u8) -> usize {
-        self.hosts.iter().filter(|h| h.realm == realm && h.militia.is_none()).count()
+        self.banners(realm).count()
     }
 
     pub(super) fn new_host(&mut self, realm: u8, captain: Pid) -> u32 {
@@ -205,8 +224,7 @@ impl Sim {
         let day = self.day;
         let mut c: Vec<(f32, Pid)> = self.villages[v].folk.iter().filter_map(|&i| {
             let p = self.p(i);
-            let a = p.age(day);
-            if p.host.is_some() || !(16.0..56.0).contains(&a) || p.health < 70.0 || p.job == Job::Keeper || self.waits(i) || self.spy(i).is_some() {
+            if p.host.is_some() || !p.of_age(day) || p.health < 70.0 || p.job == Job::Keeper || self.waits(i) || self.spy(i).is_some() {
                 return None;
             }
             let kids = p.children.iter().filter(|&&c| self.p(c).age(day) < 12.0).count() as f32;
@@ -293,7 +311,7 @@ impl Sim {
         let (from, realm) = (h.pos, h.realm);
         // Round villages where a rival host rests, if there is a way, but not round the one they are bound for.
         self.search.shun = match to {
-            Some(t) => self.villages.iter().map(|v| v.c).filter(|&c| (c - t).length() > TOWN && self.hosts.iter().any(|o| o.realm != realm && o.camped() && (o.pos - c).length() < TOWN)).map(|c| (c, TOWN + 4.0)).collect(),
+            Some(t) => self.villages.iter().map(|v| v.c).filter(|&c| (c - t).length() > TOWN && self.hosts.iter().any(|o| o.realm != realm && o.camped() && o.at(c))).map(|c| (c, TOWN + 4.0)).collect(),
             None => vec![],
         };
         // And never through a village that has shut its gates.
@@ -367,12 +385,12 @@ impl Sim {
             return false;
         }
         let pos = h.pos;
-        let Some(v) = self.villages.iter().position(|v| (v.c - pos).length() < TOWN) else {
+        let Some(v) = self.village_at(pos) else {
             self.hosts[hi].entry = None;
             return false;
         };
         let c = self.villages[v].c;
-        if !self.hosts.iter().any(|o| o.realm != h.realm && o.camped() && (o.pos - c).length() < TOWN) {
+        if !self.hosts.iter().any(|o| o.realm != h.realm && o.camped() && o.at(c)) {
             self.hosts[hi].entry = None;
             return false;
         }
@@ -501,8 +519,8 @@ impl Sim {
         let near_v = self.villages.iter().find(|v| (v.c - pos).length() < 16.0).map(|v| v.c);
         // The first host has the fire; others in the same village make camps of their own round the green.
         // Rivals leave the fire alone and draw up in lines facing each other.
-        let town = self.villages.iter().find(|v| (v.c - pos).length() < TOWN).map(|v| v.c);
-        let here = |o: &Host| town.is_some_and(|c| o.camped() && (o.pos - c).length() < TOWN);
+        let town = self.village_at(pos).map(|v| self.villages[v].c);
+        let here = |o: &Host| town.is_some_and(|c| o.camped() && o.at(c));
         let before = self.hosts[..hi].iter().filter(|o| here(o)).count();
         let tense = !marching && self.hosts.iter().any(|o| here(o) && o.facing.is_some());
         let line = town.filter(|_| tense).map(|c| (c, Vec2::from_angle(0.6 + before as f32 * 6.283 / self.hosts.iter().filter(|o| here(o)).count().max(1) as f32)));
@@ -615,7 +633,7 @@ impl Sim {
                 match deed {
                     Deed::WinOver if !own => return, // handled every second
                     Deed::Muster => {
-                        let able = self.villages[v].folk.iter().filter(|&&p| (16.0..56.0).contains(&self.p(p).age(self.day)) && self.p(p).host.is_none()).count();
+                        let able = self.able(v).count();
                         if own && !self.loyal(v) {
                             self.note(id, format!("Nobody in {vn} would follow you yet. They need time, and a captain who stays."));
                         } else if !friendly && posture == Posture::Gentle {
@@ -700,7 +718,7 @@ impl Sim {
 
     pub fn defenders(&self, v: usize) -> f32 {
         let vil = &self.villages[v];
-        let able = vil.folk.iter().filter(|&&p| self.p(p).host.is_none() && (16.0..56.0).contains(&self.p(p).age(self.day))).count() as f32;
+        let able = self.able(v).count() as f32;
         able * 0.4 * (0.25 + 0.75 * vil.hearts[vil.realm as usize] / 100.0)
     }
 
@@ -754,7 +772,7 @@ impl Sim {
         let (size, might) = (h.size() as f32, self.might(h));
         let militia = h.militia;
         let marching = !h.path.is_empty();
-        let near = self.villages.iter().position(|v| (v.c - pos).length() < 24.0);
+        let near = self.village_at(pos);
         let winter = self.season() == Season::Winter;
         // Meals.
         if militia.is_none() {
@@ -892,10 +910,10 @@ impl Sim {
     /// or loses patience. Returns whether that is what this host is busy with.
     fn stand_off(&mut self, id: u32) -> bool {
         let me = self.host(id).unwrap();
-        let v = if me.camped() { self.villages.iter().position(|v| (v.c - me.pos).length() < TOWN) } else { None };
+        let v = if me.camped() { self.village_at(me.pos) } else { None };
         let foe = v.and_then(|v| {
             let c = self.villages[v].c;
-            let there = |h: &&Host| h.realm != me.realm && h.camped() && (h.pos - c).length() < TOWN;
+            let there = |h: &&Host| h.realm != me.realm && h.camped() && h.at(c);
             // Keep to the one already faced, if still there.
             self.hosts.iter().filter(there).max_by_key(|h| (me.facing.is_some_and(|f| f.0 == h.id), h.size()))
         });
@@ -911,7 +929,7 @@ impl Sim {
         let t = me.facing.filter(|f| f.0 == foe.id).map_or(0.0, |f| f.1) + 1.0;
         // Friends in the same village stand together.
         let c = self.villages[v].c;
-        let side = |r: u8| self.hosts.iter().filter(|h| h.realm == r && h.camped() && (h.pos - c).length() < TOWN).map(|h| self.might(h)).sum::<f32>();
+        let side = |r: u8| self.hosts.iter().filter(|h| h.realm == r && h.camped() && h.at(c)).map(|h| self.might(h)).sum::<f32>();
         let (mine, theirs) = (side(me.realm), side(foe.realm));
         let (stronger, weaker) = (mine >= theirs * 1.5, theirs >= mine * 1.5);
         let owner = self.villages[v].realm;
@@ -949,7 +967,7 @@ impl Sim {
             return true;
         }
         if leave {
-            let home = (0..self.villages.len()).filter(|&o| o != v && self.villages[o].realm == realm && self.world.connected(pos, self.villages[o].c)).min_by(|&a, &b| (self.villages[a].c - pos).length().total_cmp(&(self.villages[b].c - pos).length()));
+            let home = self.nearest_on_foot(pos, |o| o != v && self.villages[o].realm == realm);
             if let Some(o) = home {
                 self.order(id, Order::Village(o as u16, Deed::Visit));
                 let h = self.host_mut(id).unwrap();
@@ -993,8 +1011,7 @@ impl Sim {
     }
 
     fn muster_militia(&mut self, h: u32, v: usize, n: usize) {
-        let day = self.day;
-        let c: Vec<Pid> = self.villages[v].folk.iter().copied().filter(|&p| self.p(p).host.is_none() && (16.0..56.0).contains(&self.p(p).age(day)) && !self.p(p).is(Trait::Timid)).take(n).collect();
+        let c: Vec<Pid> = self.able(v).filter(|&p| !self.p(p).is(Trait::Timid)).take(n).collect();
         for p in c {
             self.enlist(h, p);
         }
@@ -1121,10 +1138,7 @@ impl Sim {
         h.think = 240.0;
         let (realm, pos, size, food) = (h.realm, h.pos, h.size(), h.food);
         self.host_mut(id).unwrap().think += self.rng.range(0.0, 140.0);
-        let near = |s: &Self, f: &dyn Fn(usize) -> bool| {
-            (0..s.villages.len()).filter(|&v| f(v) && s.world.connected(pos, s.villages[v].c)).min_by(|&a, &b| (s.villages[a].c - pos).length().total_cmp(&(s.villages[b].c - pos).length()))
-        };
-        let home = near(self, &|v| self.villages[v].realm == realm);
+        let home = self.nearest_on_foot(pos, |v| self.villages[v].realm == realm);
         self.host_mut(id).unwrap().posture = Posture::Gentle;
         if size < 9 {
             if let Some(v) = home {
@@ -1151,7 +1165,7 @@ impl Sim {
             }
             return;
         }
-        let goal = near(self, &|v| self.villages[v].realm == 0);
+        let goal = self.nearest_on_foot(pos, |v| self.villages[v].realm == 0);
         if let Some(v) = goal {
             self.order(id, Order::Village(v as u16, Deed::WinOver));
         }

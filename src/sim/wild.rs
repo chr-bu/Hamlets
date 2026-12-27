@@ -489,7 +489,7 @@ impl Sim {
 
     /// Tell a village something about the wild, but not the same thing over and over.
     fn wild_news(&mut self, w: &mut Wild, topic: u8, at: Vec2, gap: f32, who: Option<Pid>, text: impl Fn(&str) -> String) {
-        let Some(v) = (0..self.villages.len()).min_by(|&a, &b| (self.villages[a].c - at).length().total_cmp(&(self.villages[b].c - at).length())) else { return };
+        let Some(v) = self.nearest(at, |_| true) else { return };
         let day = self.day;
         w.told.retain(|t| day - t.2 < 8.0);
         if w.told.iter().any(|t| t.0 == topic && t.1 == v as u16 && day - t.2 < gap) {

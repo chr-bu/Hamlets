@@ -58,7 +58,7 @@ impl Sim {
             Order::Go(p) => self.town(v).wall.as_ref().is_some_and(|w| w.encloses(p)),
             _ => false,
         };
-        self.hostile(h, v) || here && h.realm != self.villages[v].realm && h.militia.is_none() && self.holds_out(v)
+        self.hostile(h, v) || here && h.realm != self.villages[v].realm && h.regular() && self.holds_out(v)
     }
 
     pub(super) fn tick_alarms(&mut self) {
@@ -83,7 +83,7 @@ impl Sim {
             let own = self.villages[v].realm;
             let Some((cap, realm, _, gate)) = foe else {
                 // Those they would rather not fight are let in, and the bell falls silent.
-                let to_them = |h: &&Host| h.realm != own && h.militia.is_none() && h.posture == Posture::Firm && h.order == Order::Village(v as u16, Deed::WinOver) && (h.pos - c).length() < NOTICE;
+                let to_them = |h: &&Host| h.realm != own && h.regular() && h.posture == Posture::Firm && h.order == Order::Village(v as u16, Deed::WinOver) && (h.pos - c).length() < NOTICE;
                 let w = self.town(v).wall.as_ref();
                 let guest = self.hosts.iter().find(to_them).map(|h| (h.captain, h.realm, w.is_some_and(|w| w.encloses(h.pos))));
                 let Some((cap, realm, inside)) = guest else {
@@ -157,7 +157,7 @@ impl Sim {
         let w = self.town(v).wall.as_ref().filter(|w| w.whole());
         let safe = |p: Vec2| w.is_none_or(|w| w.encloses(p));
         let p = self.p(id);
-        let able = (16.0..56.0).contains(&p.age(self.day)) && p.health > 60.0 && !p.is(Trait::Timid);
+        let able = p.of_age(self.day) && p.health > 60.0 && !p.is(Trait::Timid);
         // Round the host, not through it.
         let foes: Vec<(Vec2, f32)> = self.hosts.iter().filter(|h| (h.pos - self.villages[v].c).length() < NOTICE && self.hostile(h, v)).map(|h| (h.pos, 32.0)).collect();
         if able {
@@ -216,7 +216,7 @@ impl Sim {
         if !h.siege {
             return None;
         }
-        let v = (0..self.villages.len()).min_by(|&a, &b| (self.villages[a].c - h.pos).length().total_cmp(&(self.villages[b].c - h.pos).length()))?;
+        let v = self.nearest(h.pos, |_| true)?;
         let w = self.town(v).wall.as_ref()?;
         let g = w.gates().min_by(|&a, &b| (w.segs[a].mid() - h.pos).length().total_cmp(&(w.segs[b].mid() - h.pos).length()))?;
         let g = &w.segs[g];

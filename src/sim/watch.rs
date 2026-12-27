@@ -129,7 +129,7 @@ impl Sim {
     /// Hosts of others that this spy could join.
     pub fn within_reach(&self, id: Pid) -> Vec<u32> {
         let at = self.p(id).pos;
-        self.hosts.iter().filter(|h| h.realm != PLAYER && h.militia.is_none() && (h.pos - at).length() < EARSHOT).map(|h| h.id).collect()
+        self.hosts.iter().filter(|h| h.realm != PLAYER && h.regular() && (h.pos - at).length() < EARSHOT).map(|h| h.id).collect()
     }
 
     /// What a spy does next, in place of a villager's day.
@@ -162,7 +162,7 @@ impl Sim {
                 }
                 None => {
                     // The host is no more. Go where there are people.
-                    let v = (0..self.villages.len()).min_by(|&a, &b| (self.villages[a].c - me).length().total_cmp(&(self.villages[b].c - me).length())).unwrap();
+                    let v = self.nearest(me, |_| true).unwrap();
                     let (n, vn) = (self.p(id).full(), self.villages[v].name.clone());
                     self.tell(What::Rule, me, Some(id), PLAYER, format!("{n} reports that the host has broken up, and will wait in {vn}."));
                     return self.post_spy(id, Post::Village(v as u16));
@@ -216,7 +216,7 @@ impl Sim {
         }
         let day = self.day;
         let mut seen = std::mem::take(&mut self.watch.seen);
-        for h in self.hosts.iter().filter(|h| h.realm != PLAYER && h.militia.is_none() && self.in_sight(h.pos)) {
+        for h in self.hosts.iter().filter(|h| h.realm != PLAYER && h.regular() && self.in_sight(h.pos)) {
             seen.retain(|g| g.host != h.id);
             seen.push(Glimpse { host: h.id, realm: h.realm, pos: h.pos, day });
         }

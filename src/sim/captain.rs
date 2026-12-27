@@ -73,7 +73,7 @@ impl Sim {
     /// How much faster people build with a captain of their own resting in the village.
     pub fn oversight(&self, v: usize) -> f32 {
         let vil = &self.villages[v];
-        let there = self.hosts.iter().filter(|h| h.realm == vil.realm && h.militia.is_none() && h.path.is_empty() && !h.fighting && (h.pos - vil.c).length() < 24.0);
+        let there = self.banners(vil.realm).filter(|h| h.camped() && h.at(vil.c));
         there.map(|h| 1.25 + 0.75 * self.knack(h.captain, Knack::Works)).fold(1.0, f32::max)
     }
     /// Is there anything being built that a captain could look after?

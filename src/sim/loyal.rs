@@ -25,7 +25,7 @@ impl Sim {
     /// A host of the village's own lord that rests there.
     pub(super) fn keeper_host(&self, v: usize) -> Option<&Host> {
         let vil = &self.villages[v];
-        self.hosts.iter().filter(|h| h.realm == vil.realm && h.militia.is_none() && h.path.is_empty() && (h.pos - vil.c).length() < 24.0).max_by(|a, b| self.knack(a.captain, Knack::Speech).total_cmp(&self.knack(b.captain, Knack::Speech)))
+        self.banners(vil.realm).filter(|h| h.rests_at(vil.c)).max_by(|a, b| self.knack(a.captain, Knack::Speech).total_cmp(&self.knack(b.captain, Knack::Speech)))
     }
     /// Once a day: a captain who stays wins hearts, and a sullen village left to itself may rise.
     pub fn loyalty_day(&mut self, v: usize) {

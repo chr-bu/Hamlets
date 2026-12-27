@@ -252,7 +252,7 @@ pub fn simulate(seed: u32, years: f32) {
                     None => {}
                 }
             }
-            led = s.hosts.iter().filter(|h| h.militia.is_none()).map(|h| (h.id, h.captain)).collect();
+            led = s.hosts.iter().filter(|h| h.regular()).map(|h| (h.id, h.captain)).collect();
         }
         if bot && s.ticks % 200 == 0 {
             stand_in(&mut s);
@@ -289,7 +289,7 @@ pub fn simulate(seed: u32, years: f32) {
     s.events = news;
     println!("fingerprint {mark:016x}");
     for h in &s.hosts {
-        let v = s.villages.iter().min_by(|a, b| (a.c - h.pos).length().total_cmp(&(b.c - h.pos).length())).unwrap();
+        let v = &s.villages[s.nearest(h.pos, |_| true).unwrap()];
         println!("host {} realm {} size {} food {:.0} {:?} path {} think {:.0} note '{}' near {} ({:.0}) hearts {:?} connected {}", s.p(h.captain).full(), h.realm, h.size(), h.food, h.order, h.path.len(), h.think, h.note, v.name, (v.c - h.pos).length(), v.hearts, s.villages.iter().filter(|v| s.world.connected(h.pos, v.c)).count());
     }
     let n = |w: sim::What| s.events.iter().filter(|e| e.what == w).count();
@@ -300,7 +300,7 @@ pub fn simulate(seed: u32, years: f32) {
     println!("trade: {:.0} silver lately, {:.0} between villages loyal to one lord; purses {:.0?}; on the road {}", deals.iter().map(|d| d.2).sum::<f32>() * 0.5, deals.iter().filter(|d| d.0).map(|d| d.2).sum::<f32>() * 0.5, s.market.stalls.iter().map(|m| m.silver).collect::<Vec<_>>(), s.market.carts.len());
     println!("goods: {}", sim::Good::ALL.iter().map(|&k| { let l: Vec<f32> = (0..s.villages.len()).map(|v| s.store(v, k)).collect(); format!("{} {:.0}/{:.0}/{:.0}", k.spec().name, l.iter().copied().fold(f32::MAX, f32::min), l.iter().sum::<f32>() / l.len() as f32, l.iter().copied().fold(0.0, f32::max)) }).collect::<Vec<_>>().join(", "));
     println!("monuments: {}", s.buildings.iter().filter(|b| b.kind == sim::BKind::Monument).map(|b| format!("{} in {} ({:.0} %)", s.p(b.folk[0]).full(), s.villages[b.village as usize].name, b.built * 100.0)).collect::<Vec<_>>().join(", "));
-    println!("learned: {}", s.hosts.iter().filter(|h| h.militia.is_none()).map(|h| format!("{}:{}", h.realm, sim::Knack::ALL.iter().map(|&k| format!("{:.0}", s.knack(h.captain, k) * 100.0)).collect::<Vec<_>>().join("/"))).collect::<Vec<_>>().join("  "));
+    println!("learned: {}", s.hosts.iter().filter(|h| h.regular()).map(|h| format!("{}:{}", h.realm, sim::Knack::ALL.iter().map(|&k| format!("{:.0}", s.knack(h.captain, k) * 100.0)).collect::<Vec<_>>().join("/"))).collect::<Vec<_>>().join("  "));
     let told = |w: &str| s.events.iter().filter(|e| e.text.contains(w)).count();
     let (mut iron, mut made) = (0.0, [0usize; 3]);
     for (v, t) in s.craft.towns.iter().enumerate() {
@@ -378,7 +378,7 @@ fn stand_in(s: &mut sim::Sim) {
             }
         }
     }
-    let hosts: Vec<u32> = s.hosts.iter().filter(|h| h.realm == PLAYER && h.militia.is_none() && !h.fighting && h.path.is_empty() && h.order == Order::Hold).map(|h| h.id).collect();
+    let hosts: Vec<u32> = s.banners(PLAYER).filter(|h| !h.fighting && h.path.is_empty() && h.order == Order::Hold).map(|h| h.id).collect();
     let mut aimed: Vec<usize> = s.hosts.iter().filter(|h| h.realm == PLAYER).filter_map(|h| match h.order { Order::Village(v, Deed::WinOver) => Some(v as usize), _ => None }).collect();
     for id in hosts {
         let h = s.host(id).unwrap();
@@ -387,7 +387,7 @@ fn stand_in(s: &mut sim::Sim) {
         let home = near(ours.iter().copied().filter(|&v| size >= 15 || s.villages[v].hearts[1] > 60.0).collect());
         let goal = near((0..s.villages.len()).filter(|v| !ours.contains(v) && !aimed.contains(v) && (!s.holds_out(*v) || might > s.storm(*v) * 1.3)).collect());
         // Sit with the sullen until they come round.
-        let restless = near(ours.iter().copied().filter(|&v| s.villages[v].hearts[1] < loyal::SULLEN && s.holdings(PLAYER) > 1 && !s.hosts.iter().any(|h| h.id != id && h.realm == PLAYER && (h.pos - s.villages[v].c).length() < 24.0)).collect());
+        let restless = near(ours.iter().copied().filter(|&v| s.villages[v].hearts[1] < loyal::SULLEN && s.holdings(PLAYER) > 1 && !s.hosts.iter().any(|h| h.id != id && h.realm == PLAYER && h.at(s.villages[v].c))).collect());
         if let Some(v) = restless {
             if (pos - s.villages[v].c).length() > 24.0 {
                 s.order(id, Order::Village(v as u16, Deed::Visit));
