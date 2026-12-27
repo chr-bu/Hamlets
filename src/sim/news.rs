@@ -74,7 +74,7 @@ impl Sim {
     }
     /// The other lords have no fog to look through yet.
     fn witnessed(&self, realm: u8, at: Vec2) -> bool {
-        realm != PLAYER || self.in_sight(at)
+        !self.plays(realm) || self.in_sight(realm, at)
     }
     /// What a lord knows of, the newest first.
     pub fn news(&self, realm: u8) -> impl Iterator<Item = &Event> {

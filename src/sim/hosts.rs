@@ -447,22 +447,23 @@ impl Sim {
         }
         // Nobody is ever out of the game: friends always gather again.
         if self.ticks % 400 == 0 {
-            if self.captains(PLAYER) == 0 {
+            for realm in self.played.clone().into_iter().filter(|&r| self.captains(r) == 0).collect::<Vec<_>>() {
                 let v = (0..self.villages.len()).max_by(|&a, &b| {
-                    let s = |v: usize| self.villages[v].hearts[1] + if self.villages[v].realm == PLAYER { 200.0 } else if self.villages[v].realm == 0 { 60.0 } else { 0.0 };
+                    let s = |v: usize| self.villages[v].hearts[realm as usize] + if self.villages[v].realm == realm { 200.0 } else if self.villages[v].realm == 0 { 60.0 } else { 0.0 };
                     s(a).total_cmp(&s(b))
                 });
                 if let Some(v) = v {
-                    let next = self.saga.waiting.iter().copied().find(|&w| self.fit_to_lead(w)).and_then(|w| self.call_up(w, v));
-                    if let Some(h) = next.or_else(|| self.raise_captain(v, PLAYER)) {
+                    let next = self.saga.waiting.iter().copied().find(|&w| realm == self.first() && self.fit_to_lead(w)).and_then(|w| self.call_up(w, v));
+                    if let Some(h) = next.or_else(|| self.raise_captain(v, realm)) {
                         self.muster(h, v, 6);
                     }
                 }
             }
-            if !self.won && self.holdings(PLAYER) * 3 >= self.villages.len() * 2 {
+            let first = self.first();
+            if !self.won && self.holdings(first) * 3 >= self.villages.len() * 2 {
                 self.won = true;
-                let c = self.villages.iter().find(|v| v.realm == PLAYER).unwrap().c;
-                self.tell(What::Rule, c, None, &[PLAYER], "The balance has tipped: most of the land looks to you.".into());
+                let c = self.villages.iter().find(|v| v.realm == first).unwrap().c;
+                self.tell(What::Rule, c, None, &[first], "The balance has tipped: most of the land looks to you.".into());
             }
         }
     }
@@ -766,10 +767,11 @@ impl Sim {
         let (n, c) = (vil.name.clone(), vil.c);
         let folk = vil.folk.clone();
         let day = self.day;
-        let who = lord_name(realm);
+        let who = self.lord_name(realm);
+        let new = if self.plays(realm) { "a new lord" } else { &who };
         for p in folk {
             if self.p(p).age(day) > 8.0 {
-                self.pm(p).remember(day, format!("{n} came under {}.", if realm == PLAYER { "a new lord" } else { &who }));
+                self.pm(p).remember(day, format!("{n} came under {new}."));
             }
         }
         self.tell(What::Rule, c, Some(by), &[old, realm], format!("{n} {done} {who}."));
@@ -906,7 +908,7 @@ impl Sim {
         if self.stand_off(id) {
             return;
         }
-        if realm != PLAYER && militia.is_none() {
+        if !self.plays(realm) && militia.is_none() {
             // A lord without a single village has nobody left to march for.
             if self.holdings(realm) == 0 && !marching && self.host(id).is_some_and(|h| !h.fighting && h.order == Order::Hold) {
                 let (n, lord) = (self.p(cap).full(), REALM_NAMES[realm as usize]);
@@ -948,8 +950,8 @@ impl Sim {
         let owner = self.villages[v].realm;
         // Where the village belongs to neither, whoever came last is the visitor.
         let visitor = owner != me.realm && (owner == foe.realm || (me.halted, foe.id) < (foe.halted, me.id));
-        let pressed = foe.realm == PLAYER && foe.posture != Posture::Gentle;
-        let attack = if me.realm == PLAYER {
+        let pressed = self.plays(foe.realm) && foe.posture != Posture::Gentle;
+        let attack = if self.plays(me.realm) {
             match me.posture {
                 Posture::Gentle => false,
                 Posture::Firm => t >= 25.0 && mine >= theirs,
@@ -993,7 +995,7 @@ impl Sim {
                     self.pm(cap).mood = (self.p(cap).mood - 8.0).max(5.0);
                     return true;
                 }
-            } else if realm != PLAYER && self.holdings(realm) == 0 {
+            } else if !self.plays(realm) && self.holdings(realm) == 0 {
                 return false; // nowhere left to go: they lay down the banner instead
             }
         }

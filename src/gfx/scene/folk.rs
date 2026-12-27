@@ -8,7 +8,7 @@ pub(super) fn rams(pic: &mut View, d: &Decor) -> Vec<(u32, Vec2)> {
     for h in s.hosts.iter().filter(|h| h.siege) {
         let Some((gate, out)) = s.before_gate(h) else { continue };
         let six: Vec<u32> = h.members.iter().take(crate::sim::alarm::RAM).copied().collect();
-        if six.iter().filter(|&&m| (s.p(m).pos - gate).length() < 6.0).count() < 2 || !s.sees_host(h) {
+        if six.iter().filter(|&&m| (s.p(m).pos - gate).length() < 6.0).count() < 2 || !s.sees_host(pic.x.me, h) {
             continue;
         }
         let back = out * drawn_back(d.time);
@@ -25,7 +25,7 @@ pub(super) fn rams(pic: &mut View, d: &Decor) -> Vec<(u32, Vec2)> {
 pub(super) fn people(pic: &mut View, d: &mut Decor, crew: &[(u32, Vec2)]) {
     let (s, x, eye, t, dt, day, hour) = (pic.s, pic.x, pic.eye, pic.t, pic.dt, pic.s.day, pic.s.hour());
     d.walk.resize(s.people.len(), 0.0);
-    let unseen = s.unseen();
+    let unseen = s.unseen(pic.x.me);
     for &id in &s.live {
         let p = s.p(id);
         if p.inside || p.host.is_some_and(|h| unseen.contains(&h)) {
@@ -174,7 +174,7 @@ pub(super) fn people(pic: &mut View, d: &mut Decor, crew: &[(u32, Vec2)]) {
 /// Camps of halted hosts away from any village.
 pub(super) fn camps(pic: &mut View) {
     let (s, focus) = (pic.s, pic.focus);
-    let unseen = s.unseen();
+    let unseen = s.unseen(pic.x.me);
     for h in &s.hosts {
         let p = pic.ground(h.pos);
         if unseen.contains(&h.id) || !h.path.is_empty() || h.fighting || h.halted < 3.0 || s.villages.iter().any(|v| (v.c - h.pos).length() < 16.0) || !pic.sees(p, 10.0) {

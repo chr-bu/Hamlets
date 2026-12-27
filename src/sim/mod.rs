@@ -26,12 +26,12 @@ pub const DAY: f32 = 240.0; // seconds of simulation per day
 pub const YEAR: f32 = 8.0; // days per year
 pub const DT: f32 = 0.05;
 pub const REALMS: usize = 5;
+/// The realm of whoever plays alone. The rules must not assume it: they ask `plays` or `first`.
 pub const PLAYER: u8 = 1;
-pub const REALM_NAMES: [&str; REALMS] = ["Free folk", "Your realm", "The Red Thane", "The Amber Lady", "The Violet Earl"];
-/// A lord in the middle of a sentence.
-pub fn lord_name(realm: u8) -> String {
-    if realm == PLAYER { "you".to_string() } else { REALM_NAMES[realm as usize].replace("The", "the") }
+fn alone() -> Vec<u8> {
+    vec![PLAYER]
 }
+pub const REALM_NAMES: [&str; REALMS] = ["Free folk", "Your realm", "The Red Thane", "The Amber Lady", "The Violet Earl"];
 pub const REALM_RGB: [[u8; 3]; REALMS] = [[196, 186, 164], [58, 118, 196], [186, 52, 44], [222, 160, 42], [134, 74, 168]];
 
 pub type Pid = u32;
@@ -301,6 +301,9 @@ pub struct Sim {
     pub market: Market,
     /// Spies, and where hosts were seen last. Saves from before the fog have none.
     pub watch: Watch,
+    /// The realms led by somebody at a screen. The computer leads the others.
+    #[serde(skip, default = "alone")]
+    pub played: Vec<u8>,
     #[serde(skip)]
     pub lords: Vec<lords::Lord>,
     #[serde(skip)]
@@ -354,6 +357,18 @@ impl Sim {
     /// Those at home in a village who could take up arms.
     pub fn able(&self, v: usize) -> impl Iterator<Item = Pid> + '_ {
         self.villages[v].folk.iter().copied().filter(|&p| self.p(p).host.is_none() && self.p(p).of_age(self.day))
+    }
+    /// Is this realm led by somebody at a screen?
+    pub fn plays(&self, realm: u8) -> bool {
+        self.played.contains(&realm)
+    }
+    /// The realm whose story this is: the retinue and the spies are its own, and the land is won by it.
+    pub fn first(&self) -> u8 {
+        self.played[0]
+    }
+    /// A lord in the middle of a sentence.
+    pub fn lord_name(&self, realm: u8) -> String {
+        if self.plays(realm) { "you".to_string() } else { REALM_NAMES[realm as usize].replace("The", "the") }
     }
     pub fn realm_of(&self, id: Pid) -> u8 {
         let p = self.p(id);

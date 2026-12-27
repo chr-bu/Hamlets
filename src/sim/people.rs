@@ -901,7 +901,8 @@ impl Sim {
     }
 
     // ----------------------------------------------------------------- words
-    pub fn doing(&self, id: Pid) -> String {
+    /// What somebody is up to, as far as a realm can tell.
+    pub fn doing(&self, realm: u8, id: Pid) -> String {
         let p = self.p(id);
         if let Some(d) = p.dead {
             return format!("Buried in {} ({}).", self.villages[p.village as usize].name, self.date(d));
@@ -910,13 +911,13 @@ impl Sim {
         let r = p.task.r;
         let nm = |i: u32| self.people.get(i as usize).map(|p| p.name.clone()).unwrap_or_default();
         if let Some(h) = p.host.and_then(|h| self.host(h)) {
-            if !self.sees_host(h) {
+            if !self.sees_host(realm, h) {
                 return "Away with a captain. Nobody here knows where.".into();
             }
             let cap = self.p(h.captain).name.clone();
             return match (p.captain, h.fighting) {
                 (true, true) => "Leading a skirmish.".into(),
-                (true, _) if !self.overheard(h.id) => if h.siege { "Breaking down the gates." } else if h.path.is_empty() { "Resting with the host." } else { "On the march, but who knows where to." }.into(),
+                (true, _) if !self.overheard(realm, h.id) => if h.siege { "Breaking down the gates." } else if h.path.is_empty() { "Resting with the host." } else { "On the march, but who knows where to." }.into(),
                 (true, _) => h.describe(self),
                 (_, true) => format!("Fighting beside {cap}."),
                 _ if h.path.is_empty() => format!("Resting in {cap}'s camp."),

@@ -73,7 +73,7 @@ impl Sim {
         Line { name: p.full(), what: self.repute(id), place: near.name.clone(), isle: self.saga.isles.len() as u16, age: p.age(self.day) as u16, end }
     }
     pub(super) fn leads_for_player(&self, id: Pid) -> bool {
-        self.p(id).captain && self.p(id).host.and_then(|h| self.host(h)).is_some_and(|h| h.realm == PLAYER && h.regular())
+        self.p(id).captain && self.p(id).host.and_then(|h| self.host(h)).is_some_and(|h| h.realm == self.first() && h.regular())
     }
     /// Fit to take command.
     pub fn fit_to_lead(&self, id: Pid) -> bool {
@@ -94,7 +94,7 @@ impl Sim {
             return None;
         }
         self.saga.waiting.retain(|&w| w != id);
-        let h = self.new_host(PLAYER, id);
+        let h = self.new_host(self.first(), id);
         let (c, day) = (self.villages[v].c, self.day);
         let at = c + vec2(4.5, 0.0);
         let host = self.host_mut(h).unwrap();
@@ -103,7 +103,7 @@ impl Sim {
         (p.captain, p.pos, p.prev) = (true, at, at);
         p.remember(day, "Took command of a host again.");
         let (n, vn) = (self.p(id).full(), self.villages[v].name.clone());
-        self.tell(What::Rule, at, Some(id), &[PLAYER], format!("{n} has answered your call, and takes command in {vn}."));
+        self.tell(What::Rule, at, Some(id), &[self.first()], format!("{n} has answered your call, and takes command in {vn}."));
         Some(h)
     }
 
@@ -117,17 +117,18 @@ impl Sim {
             return;
         }
         self.lords.clear();
-        for h in self.hosts.iter_mut().filter(|h| h.realm != PLAYER && h.regular()) {
+        let played = self.played.clone();
+        for h in self.hosts.iter_mut().filter(|h| !played.contains(&h.realm) && h.regular()) {
             (h.order, h.posture, h.siege) = (Order::Hold, Posture::Gentle, false);
             h.path.clear();
         }
-        let c = self.villages.iter().find(|v| v.realm == PLAYER).map_or(vec2(SIZE, SIZE) * 0.5, |v| v.c);
-        self.tell(What::Rule, c, None, &[PLAYER], "The other lords have made peace with you.".into());
+        let c = self.villages.iter().find(|v| v.realm == self.first()).map_or(vec2(SIZE, SIZE) * 0.5, |v| v.c);
+        self.tell(What::Rule, c, None, &[self.first()], "The other lords have made peace with you.".into());
     }
 
     /// Captains who would sail, the most experienced first, and those who would stay behind.
     pub fn retinue(&self) -> (Vec<Pid>, Vec<Pid>) {
-        let mut all: Vec<Pid> = self.banners(PLAYER).map(|h| h.captain).chain(self.saga.waiting.iter().copied()).collect();
+        let mut all: Vec<Pid> = self.banners(self.first()).map(|h| h.captain).chain(self.saga.waiting.iter().copied()).collect();
         all.sort_by(|&a, &b| self.experience(b).total_cmp(&self.experience(a)).then(a.cmp(&b)));
         let (mut go, mut stay): (Vec<Pid>, Vec<Pid>) = all.into_iter().partition(|&c| self.p(c).age(self.day) < SETTLES);
         if go.is_empty() && !stay.is_empty() {
@@ -244,7 +245,7 @@ impl Sim {
         }
         let n = self.saga.waiting.len();
         let who = if n == 1 { "a captain".to_string() } else { format!("{n} captains") };
-        self.tell(What::Rule, c, None, &[PLAYER], format!("You have come ashore at {vn} with {who}, and {} people in all.", new.len()));
+        self.tell(What::Rule, c, None, &[self.first()], format!("You have come ashore at {vn} with {who}, and {} people in all.", new.len()));
         if let Some(&lead) = self.saga.waiting.first() {
             if let Some(h) = self.call_up(lead, v) {
                 self.muster(h, v, 10);
@@ -261,7 +262,7 @@ impl Sim {
         let n = self.villages.len();
         // A third of the land is always free to begin with.
         for _ in 0..level.min(3) {
-            for realm in 2..REALMS as u8 {
+            for realm in (1..REALMS as u8).filter(|&r| !self.plays(r)).collect::<Vec<_>>() {
                 if self.holdings(0) <= n.div_ceil(3) {
                     break;
                 }
@@ -275,7 +276,7 @@ impl Sim {
                 }
             }
         }
-        let theirs: Vec<Pid> = self.hosts.iter().filter(|h| h.realm > PLAYER).map(|h| h.captain).collect();
+        let theirs: Vec<Pid> = self.hosts.iter().filter(|h| h.realm > 0 && !self.plays(h.realm)).map(|h| h.captain).collect();
         for c in theirs {
             let l = Knack::ALL.iter().map(|_| (level as f32 * self.rng.range(0.06, 0.16)).min(0.6)).collect();
             self.skills.insert(c, l);

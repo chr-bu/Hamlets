@@ -50,7 +50,7 @@ impl Sim {
         vil.hearts[realm as usize] = 5.0;
         vil.hearts[0] = 60.0;
         let (n, c) = (vil.name.clone(), vil.c);
-        let lord = lord_name(realm);
+        let lord = self.lord_name(realm);
         (self.craft.towns[v].order, self.craft.towns[v].guard) = (None, self.town(v).walled());
         self.tell(What::Rule, c, None, &[realm], format!("{n} has risen against {lord}, and is free again."));
         self.buildings_dirty = true;

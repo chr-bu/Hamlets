@@ -71,6 +71,8 @@ pub struct Game {
     pub sound: bool,
     pub scale: f32,
     pub seen: f32,
+    /// The realm that is played at this screen.
+    pub me: u8,
     /// Scenery resolution as a share of the screen's, and what it has been lowered to for now.
     pub sharp: f32,
     pub sharp_now: f32,
@@ -86,15 +88,15 @@ pub const MAC: bool = cfg!(target_os = "macos");
 
 impl Game {
     pub fn new(sim: Sim) -> Game {
-        let v = sim.villages.iter().find(|v| v.realm == PLAYER).unwrap_or(&sim.villages[0]);
+        let v = sim.villages.iter().find(|v| v.realm == sim.first()).unwrap_or(&sim.villages[0]);
         let at = v.c;
         let cam = Camera { at, y: sim.world.h(at), yaw: 0.7, dist: 75.0, tilt: 0.0 };
         let decor = Decor::new(&sim);
-        let active = sim.hosts.iter().find(|h| h.realm == PLAYER).map(|h| h.id);
+        let active = sim.hosts.iter().find(|h| h.realm == sim.first()).map(|h| h.id);
         let won_seen = sim.won;
-        let seen = sim.day;
+        let (seen, me) = (sim.day, sim.first());
         Game {
-            sim, decor, goal: cam.clone(), cam, vp: Mat4::IDENTITY, eye: Vec3::ZERO, size: vec2(1.0, 1.0), sel: Sel::None, active, follow: false, speed: 1.0, paused: false,
+            me, sim, decor, goal: cam.clone(), cam, vp: Mat4::IDENTITY, eye: Vec3::ZERO, size: vec2(1.0, 1.0), sel: Sel::None, active, follow: false, speed: 1.0, paused: false,
             acc: 0.0, mode: Mode::Title, all_news: false, news: true, help: false, borders: true, ask: None, toast: None, ping: None, won_seen, voyage: None, names: vec![], fresh_land: true,
             splat_age: 0.0, since_save: 0.0, new_seed: 0, new_rivals: Rivals::Contested, mini: None, quit: false, music: true, sound: true, scale: if MAC { 1.0 } else { 1.1 }, seen,
             sharp: if MAC { 0.7 } else { 1.0 }, sharp_now: 1.0, ease: MAC, light: MAC, log: 0.0,
@@ -216,7 +218,7 @@ impl Game {
             }
         }
         if let Sel::Person(p) = self.sel {
-            if self.follow && self.sim.out_of_sight(p) {
+            if self.follow && self.sim.out_of_sight(self.me, p) {
                 self.follow = false;
                 self.say(format!("{} is out of sight.", self.sim.p(p).name));
             }
@@ -245,11 +247,11 @@ impl Game {
                 (self.sel, self.follow) = (Sel::None, false);
             }
         }
-        if self.active.is_none_or(|a| self.sim.host(a).is_none_or(|h| h.realm != PLAYER)) {
-            self.active = self.sim.banners(PLAYER).next().map(|h| h.id);
+        if self.active.is_none_or(|a| self.sim.host(a).is_none_or(|h| h.realm != self.me)) {
+            self.active = self.sim.banners(self.me).next().map(|h| h.id);
         }
         if let Sel::Host(h) = self.sel {
-            if self.sim.host(h).is_none_or(|h| !self.sim.sees_host(h)) {
+            if self.sim.host(h).is_none_or(|h| !self.sim.sees_host(self.me, h)) {
                 self.sel = Sel::None;
             }
         }
@@ -341,7 +343,7 @@ impl Game {
         }
         let mut best: (f32, Sel) = (f32::MAX, Sel::None);
         let k = self.size.y / 1440.0;
-        let unseen = self.sim.unseen();
+        let unseen = self.sim.unseen(self.me);
         for &id in &self.sim.live {
             let p = self.sim.p(id);
             if p.inside || p.host.is_some_and(|h| unseen.contains(&h)) {
@@ -376,7 +378,7 @@ impl Game {
             return best.1;
         }
         if let Sel::Person(p) = best.1 {
-            if self.sim.p(p).captain && self.sim.realm_of(p) == PLAYER {
+            if self.sim.p(p).captain && self.sim.realm_of(p) == self.me {
                 return Sel::Host(self.sim.p(p).host.unwrap());
             }
             return best.1;
@@ -418,7 +420,7 @@ impl Game {
         // An enemy captain or soldier under the pointer: ride to meet them.
         if let Sel::Person(p) = self.pick(px) {
             if let Some(o) = self.sim.p(p).host.and_then(|x| self.sim.host(x)) {
-                if o.realm != PLAYER {
+                if o.realm != self.me {
                     let o = o.id;
                     self.give(h, Order::Attack(o));
                     return;
@@ -437,7 +439,7 @@ impl Game {
     }
     /// Whatever the player asks of the land goes through here, and nowhere else.
     pub fn command(&mut self, c: Command) -> Answer {
-        self.sim.obey(PLAYER, c)
+        self.sim.obey(self.me, c)
     }
     pub fn give(&mut self, h: u32, o: Order) {
         self.command(Command::March(h, o));
@@ -454,7 +456,7 @@ impl Game {
         self.follow = false;
     }
     pub fn next_captain(&mut self) {
-        let l: Vec<u32> = self.sim.banners(PLAYER).map(|h| h.id).collect();
+        let l: Vec<u32> = self.sim.banners(self.me).map(|h| h.id).collect();
         if l.is_empty() {
             return;
         }
@@ -476,8 +478,8 @@ impl Game {
             let p = self.sim.p(id);
             let mut k = r.f() * 3.0 + p.log.len() as f32 * 0.4;
             if p.inside { k -= 6.0 }
-            if self.sim.out_of_sight(id) { continue }
-            if self.sim.realm_of(id) == PLAYER { k += 2.0 }
+            if self.sim.out_of_sight(self.me, id) { continue }
+            if self.sim.realm_of(id) == self.me { k += 2.0 }
             if Sel::Person(id) == self.sel { k -= 50.0 }
             if k > best.0 {
                 best = (k, id);

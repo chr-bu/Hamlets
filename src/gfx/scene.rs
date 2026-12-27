@@ -244,6 +244,8 @@ fn look(a: &Animal, tint: impl Fn([f32; 3], f32) -> [u8; 4], sh: f32, day: f32) 
 }
 
 pub struct Extra {
+    /// The realm of whoever is looking.
+    pub me: u8,
     pub borders: f32,
     pub alpha: f32,
     /// How many times further than on a small graphics chip things keep their detail.

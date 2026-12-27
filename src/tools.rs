@@ -365,30 +365,31 @@ pub fn atlas(file: &str, first: u32) {
 
 fn stand_in(s: &mut sim::Sim) {
     use sim::*;
-    let ours: Vec<usize> = (0..s.villages.len()).filter(|&v| s.villages[v].realm == PLAYER).collect();
+    let me = s.first();
+    let ours: Vec<usize> = (0..s.villages.len()).filter(|&v| s.villages[v].realm == me).collect();
     for &v in &ours {
         if s.craft.towns[v].order.is_none() && s.craft.towns[v].weapons() < 8 {
             s.craft.towns[v].order = Some(if s.craft.towns[v].iron > 4.0 { Make::Swords } else { Make::Bows });
         }
     }
-    if s.captains(PLAYER) < s.captain_limit(PLAYER) {
+    if s.captains(me) < s.captain_limit(me) {
         if let Some(&v) = ours.iter().filter(|&&v| s.loyal(v)).max_by_key(|&&v| s.villages[v].folk.len()) {
-            s.obey(PLAYER, Command::Captain(v as u16, None));
+            s.obey(me, Command::Captain(v as u16, None));
         }
     }
-    let hosts: Vec<u32> = s.banners(PLAYER).filter(|h| !h.fighting && h.path.is_empty() && h.order == Order::Hold).map(|h| h.id).collect();
-    let mut aimed: Vec<usize> = s.hosts.iter().filter(|h| h.realm == PLAYER).filter_map(|h| match h.order { Order::Village(v, Deed::WinOver) => Some(v as usize), _ => None }).collect();
+    let hosts: Vec<u32> = s.banners(me).filter(|h| !h.fighting && h.path.is_empty() && h.order == Order::Hold).map(|h| h.id).collect();
+    let mut aimed: Vec<usize> = s.hosts.iter().filter(|h| h.realm == me).filter_map(|h| match h.order { Order::Village(v, Deed::WinOver) => Some(v as usize), _ => None }).collect();
     for id in hosts {
         let h = s.host(id).unwrap();
         let (pos, size, food, might) = (h.pos, h.size(), h.food, s.might(h));
         let near = |l: Vec<usize>| l.into_iter().filter(|&v| s.world.connected(pos, s.villages[v].c)).min_by(|&a, &b| (s.villages[a].c - pos).length().total_cmp(&(s.villages[b].c - pos).length()));
-        let home = near(ours.iter().copied().filter(|&v| size >= 15 || s.villages[v].hearts[1] > 60.0).collect());
+        let home = near(ours.iter().copied().filter(|&v| size >= 15 || s.villages[v].hearts[me as usize] > 60.0).collect());
         let goal = near((0..s.villages.len()).filter(|v| !ours.contains(v) && !aimed.contains(v) && (!s.holds_out(*v) || might > s.storm(*v) * 1.3)).collect());
         // Sit with the sullen until they come round.
-        let restless = near(ours.iter().copied().filter(|&v| s.villages[v].hearts[1] < loyal::SULLEN && s.holdings(PLAYER) > 1 && !s.hosts.iter().any(|h| h.id != id && h.realm == PLAYER && h.at(s.villages[v].c))).collect());
+        let restless = near(ours.iter().copied().filter(|&v| s.villages[v].hearts[me as usize] < loyal::SULLEN && s.holdings(me) > 1 && !s.hosts.iter().any(|h| h.id != id && h.realm == me && h.at(s.villages[v].c))).collect());
         if let Some(v) = restless {
             if (pos - s.villages[v].c).length() > 24.0 {
-                s.obey(PLAYER, Command::March(id, Order::Village(v as u16, Deed::Visit)));
+                s.obey(me, Command::March(id, Order::Village(v as u16, Deed::Visit)));
             }
             continue;
         }
@@ -401,7 +402,7 @@ fn stand_in(s: &mut sim::Sim) {
             }
             _ => continue,
         };
-        s.obey(PLAYER, Command::Bearing(id, posture));
-        s.obey(PLAYER, Command::March(id, order));
+        s.obey(me, Command::Bearing(id, posture));
+        s.obey(me, Command::March(id, order));
     }
 }

@@ -27,6 +27,7 @@ impl Sim {
             wet: 0.0,
             snow: 0.0,
             rivals,
+            played: alone(),
             won: false,
             dawn: 0,
             wild: Wild::default(),
@@ -418,7 +419,7 @@ impl Sim {
             self.villages[v].realm = realm;
             self.villages[v].hearts = [10.0; REALMS];
             self.villages[v].hearts[realm as usize] = 80.0;
-            if let Some(c) = crew.take_if(|c| realm == PLAYER && !c.families.is_empty()) {
+            if let Some(c) = crew.take_if(|c| realm == self.first() && !c.families.is_empty()) {
                 self.step_ashore(c, v);
             } else if let Some(h) = self.raise_captain(v, realm) {
                 self.muster(h, v, 10);
@@ -426,6 +427,6 @@ impl Sim {
         }
         let v = &self.villages[home];
         let (c, name) = (v.c, v.name.clone());
-        self.tell(What::Rule, c, None, &[PLAYER], format!("The people of {name} look to you."));
+        self.tell(What::Rule, c, None, &[self.villages[home].realm], format!("The people of {name} look to you."));
     }
 }

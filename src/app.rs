@@ -298,7 +298,7 @@ impl ApplicationHandler for App {
                     KeyCode::KeyC => g.news = !g.news,
                     KeyCode::Tab => g.next_captain(),
                     KeyCode::KeyH => {
-                        if let Some(v) = g.sim.villages.iter().find(|v| v.realm == PLAYER) {
+                        if let Some(v) = g.sim.villages.iter().find(|v| v.realm == g.me) {
                             let c = v.c;
                             g.look_at(c, 90.0);
                         }
@@ -453,7 +453,7 @@ pub fn prepare(g: &mut Game, gpu: &mut Gpu, dt: f32) {
 
 pub fn picture(g: &mut Game, size: (u32, u32), dt: f32) -> gfx::Scene {
     let run = if g.paused || g.mode == Mode::Menu { 0.0 } else { g.speed };
-    let x = scene::Extra { borders: if g.borders && g.mode != Mode::Title { sstep(150.0, 380.0, g.cam.dist) } else { 0.0 }, alpha: (g.acc / DT).clamp(0.0, 1.0), reach: if g.light { 1.0 } else { 3.0 } };
+    let x = scene::Extra { me: g.me, borders: if g.borders && g.mode != Mode::Title { sstep(150.0, 380.0, g.cam.dist) } else { 0.0 }, alpha: (g.acc / DT).clamp(0.0, 1.0), reach: if g.light { 1.0 } else { 3.0 } };
     let cam = g.cam.clone();
     scene::build(&g.sim, &mut g.decor, &cam, size, dt * run, &x)
 }
@@ -470,7 +470,7 @@ fn hear(g: &mut Game, mix: &Mutex<audio::Mix>) {
     let fire = s.villages.iter().map(|v| (v.c - g.cam.at).length()).fold(999.0, f32::min);
     let lit = (17.5..22.5).contains(&h) && s.wet < 0.75;
     // Ring for weddings and changes of allegiance that concern the player.
-    let bell = s.news(PLAYER).take_while(|e| e.day > g.seen).any(|e| e.heard.concerns(PLAYER) && matches!(e.what, What::Rule | What::Love));
+    let bell = s.news(g.me).take_while(|e| e.day > g.seen).any(|e| e.heard.concerns(g.me) && matches!(e.what, What::Rule | What::Love));
     g.seen = s.day;
     let feast = s.villages.iter().any(|v| (v.c - g.cam.at).length() < 40.0 && v.feast.is_some_and(|f| f.0 == s.day as u32 && !matches!(f.1, FeastKind::Yule)));
     let k = if g.sound { 1.0 } else { 0.0 };
@@ -479,8 +479,8 @@ fn hear(g: &mut Game, mix: &Mutex<audio::Mix>) {
     let calls = [call(Sp::Wolf, 330.0) * (1.0 - day), 0.6 * (1.0 - day) * near * k * (1.0 - s.wet) * (1.0 - wet), call(Sp::Gull, 90.0) * day, call(Sp::Crow, 80.0) * day, call(Sp::Duck, 45.0) * day];
     // The bell goes on for a while where one of ours is in danger. A ram is heard from close by.
     let run = g.mode == Mode::Play && !g.paused;
-    let alarm = run && (0..s.villages.len()).any(|v| s.villages[v].realm == PLAYER && s.alarm(v).is_some_and(|a| s.ticks < a.since + 200));
-    let ram = s.hosts.iter().filter(|h| h.siege && s.sees_host(h)).map(|h| 1.0 - (h.pos - g.cam.at).length() / 130.0).fold(0.0f32, f32::max) * near;
+    let alarm = run && (0..s.villages.len()).any(|v| s.villages[v].realm == g.me && s.alarm(v).is_some_and(|a| s.ticks < a.since + 200));
+    let ram = s.hosts.iter().filter(|h| h.siege && s.sees_host(g.me, h)).map(|h| 1.0 - (h.pos - g.cam.at).length() / 130.0).fold(0.0f32, f32::max) * near;
     let blow = ((g.decor.time + scene::STROKE * 0.02) / scene::STROKE) as u32;
     let mut m = mix.lock().unwrap();
     m.alarm = alarm;

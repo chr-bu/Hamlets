@@ -188,7 +188,7 @@ pub(super) fn in_the_air(pic: &mut View, d: &Decor) {
             pic.puffs.push([q.x, q.y, q.z, 5.0, 1.0, p.x * 0.7, 1.0, *age]);
         }
     }
-    for q in s.craft.shots.iter().filter(|q| s.in_sight(q.from) || s.in_sight(q.to)) {
+    for q in s.craft.shots.iter().filter(|q| s.in_sight(pic.x.me, q.from) || s.in_sight(pic.x.me, q.to)) {
         let m = q.kind.spec();
         let d = q.to - q.from;
         let k = ((q.t + x.alpha * DT) * m.speed / d.length().max(0.1)).min(1.0);

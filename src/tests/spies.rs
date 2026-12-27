@@ -13,28 +13,28 @@ fn hosts_are_only_seen_where_we_have_people() {
     let (h, _) = stranger(&s);
     let (home, ours) = (s.villages.iter().find(|v| v.realm == PLAYER).unwrap().c, s.hosts.iter().find(|h| h.realm == PLAYER).unwrap().id);
     let cap = s.host(h).unwrap().captain;
-    assert!(s.unseen().contains(&h) && !s.unseen().contains(&ours) && s.out_of_sight(cap));
-    assert!(s.doing(cap).contains("Nobody here knows"));
+    assert!(s.unseen(PLAYER).contains(&h) && !s.unseen(PLAYER).contains(&ours) && s.out_of_sight(PLAYER, cap));
+    assert!(s.doing(PLAYER, cap).contains("Nobody here knows"));
     // In our own land they are seen, but not where they are going.
     s.host_mut(h).unwrap().pos = home + vec2(40.0, 0.0);
     s.host_mut(h).unwrap().path = vec![home, home + vec2(30.0, 0.0)];
     run(&mut s, 1);
-    assert!(!s.unseen().contains(&h) && s.watch.seen.iter().any(|g| g.host == h) && s.doing(cap).contains("who knows where"));
+    assert!(!s.unseen(PLAYER).contains(&h) && s.watch.seen.iter().any(|g| g.host == h) && s.doing(PLAYER, cap).contains("who knows where"));
     // A host of ours sees them as well, anywhere.
     let far = (0..s.villages.len()).max_by(|&a, &b| (s.villages[a].c - home).length().total_cmp(&(s.villages[b].c - home).length())).unwrap();
     let far = s.villages[far].c;
     s.host_mut(h).unwrap().path.clear();
     s.host_mut(h).unwrap().pos = far;
-    assert!(s.unseen().contains(&h));
+    assert!(s.unseen(PLAYER).contains(&h));
     let was = s.host(ours).unwrap().pos;
     s.host_mut(ours).unwrap().pos = far + vec2(50.0, 0.0);
-    assert!(!s.unseen().contains(&h));
+    assert!(!s.unseen(PLAYER).contains(&h));
     s.host_mut(ours).unwrap().pos = was;
     // It is remembered where they were last, though that is in our own land.
     run(&mut s, 10);
     let last = |s: &Sim| s.watch.seen.iter().find(|g| g.host == h).map(|g| g.pos);
     let p = last(&s).unwrap();
-    assert!(s.unseen().contains(&h) && s.in_sight(p));
+    assert!(s.unseen(PLAYER).contains(&h) && s.in_sight(PLAYER, p));
     // Until somebody goes there to look, or a day has gone by.
     let mut t = decode(&encode(&s).unwrap()).unwrap();
     t.host_mut(ours).unwrap().pos = p + vec2(5.0, 0.0);
@@ -51,7 +51,7 @@ fn hosts_are_only_seen_where_we_have_people() {
     assert!(!told(&s, PLAYER) && told(&s, 2) && told(&s, 3), "the wrong people heard of a fight");
     // No fog in peace, nor where the others are only neighbours.
     s.make_peace();
-    assert!(s.unseen().is_empty() && Sim::new(7, Rivals::Neighbourly).unseen().is_empty());
+    assert!(s.unseen(PLAYER).is_empty() && Sim::new(7, Rivals::Neighbourly).unseen(PLAYER).is_empty());
 }
 
 #[test]
@@ -73,7 +73,7 @@ fn a_spy_walks_there_joins_a_host_and_comes_home() {
     assert!(s.spymaster(v).is_err() && s.send_spy(v).is_none());
     s.villages[home].wares = 90.0;
     let id = s.send_spy(v).unwrap();
-    assert!(s.villages[home].wares == 50.0 && s.spy(id).is_some() && s.doing(id).starts_with("On the road"));
+    assert!(s.villages[home].wares == 50.0 && s.spy(id).is_some() && s.doing(PLAYER, id).starts_with("On the road"));
     s.watch.spies[0].craft = 1.0; // hard to find out: this is about the walking
     let there = (0..480).find(|_| {
         run(&mut s, 1);
@@ -85,19 +85,19 @@ fn a_spy_walks_there_joins_a_host_and_comes_home() {
     let c = s.villages[v].c;
     s.host_mut(h).unwrap().pos = c + vec2(8.0, 0.0);
     s.host_mut(h).unwrap().path.clear();
-    assert!(!s.unseen().contains(&h) && s.within_reach(id).contains(&h) && !s.overheard(h));
+    assert!(!s.unseen(PLAYER).contains(&h) && s.within_reach(id).contains(&h) && !s.overheard(PLAYER, h));
     assert!(decode(&encode(&s).unwrap()).unwrap().watch.spies.len() == 1);
     // Along with the host, wherever it goes.
     s.post_spy(id, Post::Host(h));
     run(&mut s, 20);
-    assert!(s.overheard(h) && told(&s, "has slipped in"));
+    assert!(s.overheard(PLAYER, h) && told(&s, "has slipped in"));
     let to = s.villages[s.villages[v].near[0] as usize].c;
     s.host_mut(h).unwrap().food = 500.0;
     s.order(h, Order::Go(to));
     let mut lost = 0;
     for _ in 0..50 {
         run(&mut s, 1);
-        lost += s.unseen().contains(&h) as u32;
+        lost += s.unseen(PLAYER).contains(&h) as u32;
     }
     assert!(lost == 0 && s.spy(id).is_some(), "out of sight for {lost} s");
     // A follower of nobody, and never named captain.

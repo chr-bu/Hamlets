@@ -43,33 +43,33 @@ impl Sim {
     pub fn foggy(&self) -> bool {
         self.temper() == Rivals::Contested
     }
-    /// Is there anybody of ours who can see what goes on here?
-    pub fn in_sight(&self, p: Vec2) -> bool {
+    /// Does this realm have anybody who can see what goes on here?
+    pub fn in_sight(&self, realm: u8, p: Vec2) -> bool {
         if !self.foggy() {
             return true;
         }
         let near = self.villages.iter().map(|v| ((v.c - p).length_squared(), v.realm)).min_by(|a, b| a.0.total_cmp(&b.0));
-        near.is_some_and(|(d, r)| r == PLAYER && d < BORDER * BORDER)
-            || self.hosts.iter().any(|h| h.realm == PLAYER && (h.pos - p).length_squared() < LOOKOUT * LOOKOUT)
-            || self.watch.spies.iter().any(|s| (self.p(s.id).pos - p).length_squared() < EARSHOT * EARSHOT)
+        near.is_some_and(|(d, r)| r == realm && d < BORDER * BORDER)
+            || self.hosts.iter().any(|h| h.realm == realm && (h.pos - p).length_squared() < LOOKOUT * LOOKOUT)
+            || realm == self.first() && self.watch.spies.iter().any(|s| (self.p(s.id).pos - p).length_squared() < EARSHOT * EARSHOT)
     }
-    pub fn sees_host(&self, h: &Host) -> bool {
-        h.realm == PLAYER || self.in_sight(h.pos)
+    pub fn sees_host(&self, realm: u8, h: &Host) -> bool {
+        h.realm == realm || self.in_sight(realm, h.pos)
     }
-    /// The hosts nobody of ours can see.
-    pub fn unseen(&self) -> Vec<u32> {
-        if !self.foggy() { vec![] } else { self.hosts.iter().filter(|h| !self.sees_host(h)).map(|h| h.id).collect() }
+    /// The hosts that a realm cannot see.
+    pub fn unseen(&self, realm: u8) -> Vec<u32> {
+        if !self.foggy() { vec![] } else { self.hosts.iter().filter(|h| !self.sees_host(realm, h)).map(|h| h.id).collect() }
     }
     /// Somebody away with a host that is out of sight.
-    pub fn out_of_sight(&self, id: Pid) -> bool {
-        self.p(id).host.and_then(|h| self.host(h)).is_some_and(|h| !self.sees_host(h))
+    pub fn out_of_sight(&self, realm: u8, id: Pid) -> bool {
+        self.p(id).host.and_then(|h| self.host(h)).is_some_and(|h| !self.sees_host(realm, h))
     }
     pub fn spy(&self, id: Pid) -> Option<&Spy> {
         self.watch.spies.iter().find(|s| s.id == id)
     }
     /// Is a spy of ours among them, who hears what they are up to?
-    pub fn overheard(&self, h: u32) -> bool {
-        !self.foggy() || self.host(h).is_some_and(|h| h.realm == PLAYER) || self.watch.spies.iter().any(|s| s.there && s.post == Post::Host(h))
+    pub fn overheard(&self, realm: u8, h: u32) -> bool {
+        !self.foggy() || self.host(h).is_some_and(|h| h.realm == realm) || realm == self.first() && self.watch.spies.iter().any(|s| s.there && s.post == Post::Host(h))
     }
 
     /// The village that would send a spy to this one, or why none can.
@@ -78,7 +78,7 @@ impl Sim {
             return Err("You have as many spies as you can keep track of.");
         }
         let c = self.villages[to].c;
-        let ours = |v: &usize| self.villages[*v].realm == PLAYER && self.loyal(*v) && self.world.connected(self.villages[*v].c, c);
+        let ours = |v: &usize| self.villages[*v].realm == self.first() && self.loyal(*v) && self.world.connected(self.villages[*v].c, c);
         let near = |l: Vec<usize>| l.into_iter().min_by(|&a, &b| (self.villages[a].c - c).length().total_cmp(&(self.villages[b].c - c).length()));
         if !(0..self.villages.len()).any(|v| ours(&v)) {
             return Err("No village is loyal enough to send somebody.");
@@ -109,7 +109,7 @@ impl Sim {
         let (n, a, b, at, day) = (self.p(id).full(), self.villages[from].name.clone(), self.villages[to].name.clone(), self.villages[from].c, self.day);
         self.pm(id).remember(day, format!("Set out for {b}, dressed as a trader."));
         self.pm(id).carry = Item::Cart;
-        self.whisper(What::Rule, at, Some(id), PLAYER, format!("{n} of {a} is on the way to {b}, dressed as a trader."));
+        self.whisper(What::Rule, at, Some(id), self.first(), format!("{n} of {a} is on the way to {b}, dressed as a trader."));
         self.spy_step(id);
         Some(id)
     }
@@ -123,7 +123,7 @@ impl Sim {
     /// Hosts of others that this spy could join.
     pub fn within_reach(&self, id: Pid) -> Vec<u32> {
         let at = self.p(id).pos;
-        self.hosts.iter().filter(|h| h.realm != PLAYER && h.regular() && (h.pos - at).length() < EARSHOT).map(|h| h.id).collect()
+        self.hosts.iter().filter(|h| h.realm != self.first() && h.regular() && (h.pos - at).length() < EARSHOT).map(|h| h.id).collect()
     }
 
     /// What a spy does next, in place of a villager's day.
@@ -158,7 +158,7 @@ impl Sim {
                     // The host is no more. Go where there are people.
                     let v = self.nearest(me, |_| true).unwrap();
                     let (n, vn) = (self.p(id).full(), self.villages[v].name.clone());
-                    self.whisper(What::Rule, me, Some(id), PLAYER, format!("{n} reports that the host has broken up, and will wait in {vn}."));
+                    self.whisper(What::Rule, me, Some(id), self.first(), format!("{n} reports that the host has broken up, and will wait in {vn}."));
                     return self.post_spy(id, Post::Village(v as u16));
                 }
             },
@@ -172,7 +172,7 @@ impl Sim {
                     p.task = Task { kind: Kind::Idle, doing: true, t: 1.0, r: 0 };
                     p.remember(day, "Came home, and said little about where from.");
                     let n = self.p(id).full();
-                    return self.whisper(What::Rule, me, Some(id), PLAYER, format!("{n} is safely home again."));
+                    return self.whisper(What::Rule, me, Some(id), self.first(), format!("{n} is safely home again."));
                 }
                 (door, 1.0, 0)
             }
@@ -193,7 +193,7 @@ impl Sim {
             Post::Host(h) => format!("{n} has slipped in among the people of {}.", self.host(h).map_or("a captain".into(), |h| self.p(h.captain).full())),
             Post::Home => return,
         };
-        self.whisper(What::Rule, at, Some(id), PLAYER, t);
+        self.whisper(What::Rule, at, Some(id), self.first(), t);
     }
 
     /// Now and then, what is in sight and what was.
@@ -210,19 +210,19 @@ impl Sim {
         }
         let day = self.day;
         let mut seen = std::mem::take(&mut self.watch.seen);
-        for h in self.hosts.iter().filter(|h| h.realm != PLAYER && h.regular() && self.in_sight(h.pos)) {
+        for h in self.hosts.iter().filter(|h| h.realm != self.first() && h.regular() && self.in_sight(self.first(), h.pos)) {
             seen.retain(|g| g.host != h.id);
             seen.push(Glimpse { host: h.id, realm: h.realm, pos: h.pos, day });
         }
         // Forgotten after a day, or when somebody of ours goes to the very place and they are gone.
-        let ours: Vec<Vec2> = self.hosts.iter().filter(|h| h.realm == PLAYER).map(|h| h.pos).chain(self.watch.spies.iter().map(|s| self.p(s.id).pos)).collect();
+        let ours: Vec<Vec2> = self.hosts.iter().filter(|h| h.realm == self.first()).map(|h| h.pos).chain(self.watch.spies.iter().map(|s| self.p(s.id).pos)).collect();
         seen.retain(|g| g.day == day || (day - g.day < 1.0 && !ours.iter().any(|o| (*o - g.pos).length() < 25.0)));
         self.watch.seen = seen;
         // Nobody can chase what they do not see: on to where it was last.
         for i in 0..self.hosts.len() {
             let h = &self.hosts[i];
             let Order::Attack(o) = h.order else { continue };
-            if h.realm != PLAYER || h.fighting || self.host(o).is_none_or(|o| self.sees_host(o)) {
+            if h.realm != self.first() || h.fighting || self.host(o).is_none_or(|o| self.sees_host(h.realm, o)) {
                 continue;
             }
             let (id, foe) = (h.id, self.host(o).map(|o| self.p(o.captain).name.clone()).unwrap());
@@ -241,7 +241,7 @@ impl Sim {
             }
             let risk = match s.post {
                 Post::Host(_) => 0.09,
-                Post::Village(v) if self.villages[v as usize].realm > PLAYER => 0.04,
+                Post::Village(v) if ![0, self.first()].contains(&self.villages[v as usize].realm) => 0.04,
                 _ => 0.0,
             } * (1.0 - 0.7 * s.craft);
             if self.rng.chance(risk) {
@@ -251,7 +251,7 @@ impl Sim {
                     Post::Host(h) => self.host(h).map_or("abroad".into(), |h| format!("in {}'s host", self.p(h.captain).name)),
                     Post::Home => String::new(),
                 };
-                self.whisper(What::Clash, at, Some(s.id), PLAYER, format!("{n} was found out {place}, and will not be coming home."));
+                self.whisper(What::Clash, at, Some(s.id), self.first(), format!("{n} was found out {place}, and will not be coming home."));
                 self.die(s.id, "caught as a spy", End::Died);
             } else if let Some(x) = self.watch.spies.iter_mut().find(|x| x.id == s.id) {
                 x.craft += (1.0 - x.craft) * 0.07;

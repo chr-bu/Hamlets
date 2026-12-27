@@ -805,7 +805,7 @@ impl Sim {
     /// Once a day the other lords look to their smithies.
     pub(super) fn lord_plans(&mut self, v: usize) {
         let realm = self.villages[v].realm;
-        if realm <= PLAYER {
+        if realm == 0 || self.plays(realm) {
             return;
         }
         let war = self.temper() == Rivals::Contested;

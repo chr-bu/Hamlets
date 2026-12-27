@@ -69,7 +69,7 @@ impl Sim {
             return;
         }
         self.lords.resize(REALMS, Lord::default());
-        for realm in 2..REALMS as u8 {
+        for realm in (1..REALMS as u8).filter(|&r| !self.plays(r)).collect::<Vec<_>>() {
             let t = self.ticks + realm as u64 * 7;
             if t % 20 != 0 || self.holdings(realm) == 0 {
                 continue;
@@ -164,7 +164,7 @@ impl Sim {
                 let to = self.villages[v].realm;
                 if to > 0 {
                     let (n, at) = (self.villages[v].name.clone(), self.villages[c.rally].c);
-                    self.whisper(What::Clash, at, None, to, format!("Travellers say that {} is gathering hosts in {}, and means to march on {n}.", lord_name(realm), self.villages[c.rally].name));
+                    self.whisper(What::Clash, at, None, to, format!("Travellers say that {} is gathering hosts in {}, and means to march on {n}.", self.lord_name(realm), self.villages[c.rally].name));
                 }
             }
             lord.plans.push(c);
@@ -320,8 +320,8 @@ impl Sim {
             if vil.realm == realm || lord.shy.iter().any(|s| s.0 == v) || lord.plans.iter().any(|p| p.aim == Aim::Win(v)) {
                 continue;
             }
-            // Nobody takes the player's last village: you cannot lose.
-            if vil.realm == PLAYER && self.holdings(PLAYER) <= 1 {
+            // Nobody takes a player's last village: you cannot lose.
+            if self.plays(vil.realm) && self.holdings(vil.realm) <= 1 {
                 continue;
             }
             // One that has just been fought over is not worth another fight yet.

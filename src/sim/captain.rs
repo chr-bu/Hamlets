@@ -49,7 +49,7 @@ impl Sim {
     /// The more somebody knows, the less there is left to learn.
     pub fn learn(&mut self, id: Pid, k: Knack, share: f32) {
         // The other lords fight all the time. Learning as fast as yours, their captains would soon be out of reach.
-        let share = if self.realm_of(id) == PLAYER { share } else { share * 0.5 };
+        let share = if self.plays(self.realm_of(id)) { share } else { share * 0.5 };
         let s = self.skills.entry(id).or_default();
         if s.len() <= k as usize {
             s.resize(k as usize + 1, 0.0);

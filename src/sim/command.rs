@@ -41,9 +41,9 @@ impl Sim {
                 self.muster(h, v, 5);
                 return Answer::Host(h);
             }
-            // Only the player has spies, so far.
-            Command::SendSpy(v) if realm == PLAYER && (v as usize) < self.villages.len() && !own_village(self, v) => return self.send_spy(v as usize).map_or(Answer::No, Answer::Person),
-            Command::PostSpy(id, p) if realm == PLAYER && self.spy(id).is_some() => self.post_spy(id, p),
+            // Only the first player has spies, so far.
+            Command::SendSpy(v) if realm == self.first() && (v as usize) < self.villages.len() && !own_village(self, v) => return self.send_spy(v as usize).map_or(Answer::No, Answer::Person),
+            Command::PostSpy(id, p) if realm == self.first() && self.spy(id).is_some() => self.post_spy(id, p),
             Command::Peace if self.won => self.make_peace(),
             _ => return Answer::No,
         }
