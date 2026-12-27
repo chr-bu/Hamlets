@@ -81,7 +81,7 @@ Send a captain to one of your own villages and choose *Put the smithy to work*. 
 
 `--simulate` ends with a fingerprint of the land. On one computer it only changes when the rules do.
 
-`--stand-in` plays your side as a sensible person might, to see how hard the other lords are to beat.
+`--stand-in` plays your side as a sensible person might, to see how hard the other lords are to beat. `--lord 3` lets you play another lord, 1 to 4.
 
 `--atlas lands.png --seed 1` draws 24 lands on one sheet. Add `--bench` to time each picture. `--shots` renders without a window: day, village (-1 is yours), distance, yaw, tilt, interface, file.
 

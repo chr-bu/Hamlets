@@ -195,7 +195,7 @@ impl Sim {
             }
         }
         saga.roll.extend(stay.iter().filter(|c| !aboard.contains(c)).map(|&c| self.line(c, End::Settled)));
-        Sim::found(seed, rivals, Some(Crew { saga, families, day: self.day }))
+        Sim::found(self.first(), seed, rivals, Some(Crew { saga, families, day: self.day }))
     }
 
     /// The crew comes ashore and settles in its first village.

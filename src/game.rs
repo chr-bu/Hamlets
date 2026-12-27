@@ -65,6 +65,7 @@ pub struct Game {
     pub since_save: f32,
     pub new_seed: u32,
     pub new_rivals: Rivals,
+    pub new_lord: u8,
     pub mini: Option<egui::TextureHandle>,
     pub quit: bool,
     pub music: bool,
@@ -98,7 +99,7 @@ impl Game {
         Game {
             me, sim, decor, goal: cam.clone(), cam, vp: Mat4::IDENTITY, eye: Vec3::ZERO, size: vec2(1.0, 1.0), sel: Sel::None, active, follow: false, speed: 1.0, paused: false,
             acc: 0.0, mode: Mode::Title, all_news: false, news: true, help: false, borders: true, ask: None, toast: None, ping: None, won_seen, voyage: None, names: vec![], fresh_land: true,
-            splat_age: 0.0, since_save: 0.0, new_seed: 0, new_rivals: Rivals::Contested, mini: None, quit: false, music: true, sound: true, scale: if MAC { 1.0 } else { 1.1 }, seen,
+            splat_age: 0.0, since_save: 0.0, new_seed: 0, new_rivals: Rivals::Contested, new_lord: me, mini: None, quit: false, music: true, sound: true, scale: if MAC { 1.0 } else { 1.1 }, seen,
             sharp: if MAC { 0.7 } else { 1.0 }, sharp_now: 1.0, ease: MAC, light: MAC, log: 0.0,
         }
     }

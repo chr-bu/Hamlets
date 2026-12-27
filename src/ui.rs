@@ -466,7 +466,7 @@ fn spy_orders(ui: &mut egui::Ui, s: &Sim, id: Pid, next: &mut Option<Sel>) -> Op
             if link(ui, format!("{n}'s host")) {
                 *next = Some(Sel::Person(h.captain));
             }
-            ui.label(RichText::new(REALM_NAMES[h.realm as usize]).small().color(realm_col(h.realm).lerp_to_gamma(Color32::WHITE, 0.3)));
+            ui.label(RichText::new(s.realm_name(h.realm)).small().color(realm_col(h.realm).lerp_to_gamma(Color32::WHITE, 0.3)));
         });
         ui.label(format!("{}, {:.0} food", arms(s, h), h.food));
         if spy.post == Post::Host(h.id) {
@@ -581,7 +581,7 @@ fn village(ui: &mut egui::Ui, g: &mut Game, v: usize, next: &mut Option<Sel>) {
     let s = &g.sim;
     let vil = &s.villages[v];
     ui.label(RichText::new(&vil.name).heading().color(GOLD));
-    ui.label(RichText::new(REALM_NAMES[vil.realm as usize]).color(realm_col(vil.realm).lerp_to_gamma(Color32::WHITE, 0.3)));
+    ui.label(RichText::new(s.realm_name(vil.realm)).color(realm_col(vil.realm).lerp_to_gamma(Color32::WHITE, 0.3)));
     let n = vil.folk.len();
     let kids = vil.folk.iter().filter(|&&p| s.p(p).age(s.day) < 14.0).count();
     let away = vil.folk.iter().filter(|&&p| s.p(p).host.is_some()).count();
@@ -675,7 +675,7 @@ fn village(ui: &mut egui::Ui, g: &mut Game, v: usize, next: &mut Option<Sel>) {
     ui.label(RichText::new("Whom they look to").color(DIM));
     for r in 0..REALMS {
         if vil.hearts[r] > 1.0 && (r > 0 || vil.realm == 0) {
-            bar(ui, ["Themselves", "You", "Red", "Amber", "Violet"][r], vil.hearts[r], realm_col(r as u8));
+            bar(ui, if r as u8 == g.me { "You" } else { ["Themselves", "Blue", "Red", "Amber", "Violet"][r] }, vil.hearts[r], realm_col(r as u8));
         }
     }
     ui.add_space(4.0);
@@ -1383,6 +1383,24 @@ fn rivals(ui: &mut egui::Ui, g: &mut Game) {
     }
 }
 
+/// The lords to choose from, and what they are like when somebody else leads them.
+const LORDS: [(u8, &str, &str); 4] = [
+    (1, "Blue Jarl", "Does a little of everything."),
+    (2, "Red Thane", "Conquers. Likes the villages of others better than free ones."),
+    (3, "Amber Lady", "Settles free villages, and holds on to them."),
+    (4, "Violet Earl", "Waits for a village that nobody looks after."),
+];
+fn lords(ui: &mut egui::Ui, g: &mut Game) {
+    for (r, n, t) in LORDS {
+        let on = g.new_lord == r;
+        let c = realm_col(r).lerp_to_gamma(Color32::WHITE, if on { 0.5 } else { 0.38 });
+        let b = egui::Button::new(RichText::new(n).color(c)).stroke(if on { Stroke::new(2.0_f32, GOLD) } else { Stroke::new(1.0_f32, EDGE) });
+        if ui.add(b).on_hover_text(format!("Play the {n}. When the computer leads this realm: {t}")).clicked() {
+            g.new_lord = r;
+        }
+    }
+}
+
 fn title(ctx: &egui::Context, g: &mut Game) {
     egui::Area::new("title".into()).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| {
         frame().inner_margin(Margin::symmetric(56, 34)).show(ui, |ui| {
@@ -1399,7 +1417,7 @@ fn title(ctx: &egui::Context, g: &mut Game) {
                 }
                 if ui.add_sized([300.0, 42.0], egui::Button::new(RichText::new("New land").size(23.0))).clicked() {
                     Game::keep_old_save();
-                    let s = Sim::new(g.new_seed, g.new_rivals);
+                    let s = Sim::led_by(g.new_lord, g.new_seed, g.new_rivals);
                     g.enter(s);
                     g.help = true;
                     g.paused = true;
@@ -1408,6 +1426,7 @@ fn title(ctx: &egui::Context, g: &mut Game) {
                     ui.add_space(40.0);
                     rivals(ui, g);
                 });
+                ui.horizontal(|ui| lords(ui, g));
                 ui.horizontal(|ui| {
                     ui.add_space(110.0);
                     ui.label(RichText::new("Land number").color(DIM));

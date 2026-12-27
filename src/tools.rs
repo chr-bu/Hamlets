@@ -1,6 +1,10 @@
 //! For the workbench: still pictures, a sheet of lands, and years of play without a window.
 use crate::*;
 
+/// `--lord 3` plays the Amber Lady.
+fn lord() -> u8 {
+    num("--lord", 1.0).clamp(1.0, 4.0) as u8
+}
 /// Reads `--name value` from the command line.
 pub fn arg(name: &str) -> Option<String> {
     let a: Vec<String> = std::env::args().collect();
@@ -19,7 +23,7 @@ pub fn shots(seed: u32) {
     let (w, h) = size.split_once('x').map(|(a, b)| (a.parse::<u32>().unwrap(), b.parse::<u32>().unwrap())).unwrap();
     let inst = gfx::wgpu_instance();
     let (mut gpu, _) = gfx::Gpu::new(&inst, None);
-    let mut g = game::Game::new(sim::Sim::new(seed, sim::Rivals::Contested));
+    let mut g = game::Game::new(sim::Sim::led_by(lord(), seed, sim::Rivals::Contested));
     g.size = glam::vec2(w as f32, h as f32);
     (gpu.sharp, gpu.light) = (num("--sharp", 1.0), std::env::args().any(|a| a == "--light"));
     g.light = gpu.light;
@@ -33,7 +37,7 @@ pub fn shots(seed: u32) {
             g.sim.tick();
         }
         let off = p[1].split_once(':').map(|(a, b)| glam::vec2(a.parse().unwrap(), b.parse().unwrap()));
-        let v = if off.is_some() || f(1) < 0.0 { g.sim.villages.iter().position(|v| v.realm == 1).unwrap_or(0) } else { f(1) as usize };
+        let v = if off.is_some() || f(1) < 0.0 { g.sim.villages.iter().position(|v| v.realm == g.me).unwrap_or(0) } else { f(1) as usize };
         g.goal = gfx::scene::Camera { at: g.sim.villages[v].c + off.unwrap_or_default(), y: 0.0, yaw: f(3), dist: f(2), tilt: f(4) };
         g.mode = if p[5] == "title" { game::Mode::Title } else if p[5] == "menu" { game::Mode::Menu } else { game::Mode::Play };
         g.help = p[5] == "help";
@@ -43,9 +47,9 @@ pub fn shots(seed: u32) {
             g.goal.dist = f(2);
         }
         if p[5] == "voyage" || p[5] == "retinue" {
-            let home = g.sim.villages.iter().position(|v| v.realm == sim::PLAYER).unwrap();
+            let home = g.sim.villages.iter().position(|v| v.realm == g.me).unwrap();
             for k in 0..3 {
-                if let Some(h) = g.sim.raise_captain(home, sim::PLAYER) {
+                if let Some(h) = g.sim.raise_captain(home, g.me) {
                     let c = g.sim.host(h).unwrap().captain;
                     g.sim.learn(c, sim::Knack::ALL[k], 0.3 + 0.25 * k as f32);
                 }
@@ -66,7 +70,7 @@ pub fn shots(seed: u32) {
         if p[5] == "spy" {
             // A spy in the Red Thane's village, with a host there to report on.
             let at = |g: &game::Game, r: u8| g.sim.villages.iter().position(|v| v.realm == r).unwrap();
-            let (home, v) = (at(&g, sim::PLAYER), at(&g, 2));
+            let (home, v) = (at(&g, g.me), at(&g, 2));
             g.sim.villages[home].wares = 90.0;
             let id = g.sim.send_spy(v).unwrap();
             while g.sim.spy(id).is_some_and(|s| !s.there) {
@@ -230,7 +234,7 @@ pub fn simulate(seed: u32, years: f32) {
         Some("neighbourly") => sim::Rivals::Neighbourly,
         _ => sim::Rivals::Contested,
     };
-    let mut s = sim::Sim::new(seed, r);
+    let mut s = sim::Sim::led_by(lord(), seed, r);
     println!("land in {:?}: {} villages, {} people, {} trees, {} rivers, {} bridges, {} fields", t.elapsed(), s.villages.len(), s.live.len(), s.world.trees.len(), s.world.rivers.len(), s.world.bridges.len(), s.fields.len());
     let t = std::time::Instant::now();
     let end = s.day + years * sim::YEAR;
@@ -260,7 +264,7 @@ pub fn simulate(seed: u32, years: f32) {
         let q = std::time::Instant::now();
         s.tick();
         worst = worst.max(q.elapsed().as_micros());
-        let now = s.holdings(sim::PLAYER);
+        let now = s.holdings(s.first());
         lost += usize::from(now < had);
         had = now;
         if s.won && won_at.is_none() {

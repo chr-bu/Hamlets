@@ -4,10 +4,14 @@ use crate::isle::Shape;
 
 impl Sim {
     pub fn new(seed: u32, rivals: Rivals) -> Sim {
-        Sim::found(seed, rivals, None)
+        Sim::led_by(PLAYER, seed, rivals)
+    }
+    /// A new land where somebody plays this lord.
+    pub fn led_by(lord: u8, seed: u32, rivals: Rivals) -> Sim {
+        Sim::found(lord, seed, rivals, None)
     }
     /// A new land, with or without people who come to it from another.
-    pub fn found(seed: u32, rivals: Rivals, crew: Option<voyage::Crew>) -> Sim {
+    pub fn found(lord: u8, seed: u32, rivals: Rivals, crew: Option<voyage::Crew>) -> Sim {
         let mut s = Sim {
             world: World::generate(seed),
             rng: Rng::new(seed as u64 * 31 + 7),
@@ -27,7 +31,7 @@ impl Sim {
             wet: 0.0,
             snow: 0.0,
             rivals,
-            played: alone(),
+            played: vec![lord],
             won: false,
             dawn: 0,
             wild: Wild::default(),
@@ -414,8 +418,8 @@ impl Sim {
             let Some(far) = far else { break };
             taken.push(far);
         }
-        for (i, v) in taken.into_iter().enumerate() {
-            let realm = i as u8 + 1;
+        let first = self.first();
+        for (realm, v) in [first].into_iter().chain((1..REALMS as u8).filter(|&r| r != first)).zip(taken) {
             self.villages[v].realm = realm;
             self.villages[v].hearts = [10.0; REALMS];
             self.villages[v].hearts[realm as usize] = 80.0;

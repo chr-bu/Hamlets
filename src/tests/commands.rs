@@ -20,11 +20,7 @@ fn nobody_commands_what_is_not_theirs() {
 /// The Amber Lady is played, and the computer leads the realm that is usually the player's.
 #[test]
 fn the_rules_do_not_care_which_lord_is_played() {
-    let land = || {
-        let mut s = Sim::new(7, Rivals::Contested);
-        s.played = vec![3];
-        s
-    };
+    let land = || Sim::led_by(3, 7, Rivals::Contested);
     let (g, mut s) = (Game::new(land()), land());
     assert!(g.me == 3 && g.sim.host(g.active.unwrap()).unwrap().realm == 3);
     let (h, order) = s.banners(3).next().map(|h| (h.id, h.order)).unwrap();
@@ -38,6 +34,45 @@ fn the_rules_do_not_care_which_lord_is_played() {
     }
     assert!(led, "nobody leads the first realm");
     assert!(s.host(h).is_some_and(|h| h.order == order), "the computer gave orders to a host that is played");
-    assert!(s.lords[3].plans.is_empty() && s.lord_name(3) == "you" && s.lord_name(1) != "you");
+    assert!(s.lords[3].plans.is_empty() && s.lord_name(3) == "you" && s.lord_name(1) == "the Blue Jarl");
     assert_ne!(s.obey(3, Command::Bearing(h, Posture::Gentle)), Answer::No);
+}
+
+#[test]
+fn every_lord_can_be_played() {
+    for me in 1..REALMS as u8 {
+        for rivals in [Rivals::None, Rivals::Contested] {
+            let s = Sim::led_by(me, 7, rivals);
+            let usual = Sim::new(7, rivals);
+            let home = |s: &Sim, r: u8| s.villages.iter().position(|v| v.realm == r);
+            assert_eq!(home(&s, me), home(&usual, PLAYER), "the player starts in the best place");
+            for r in (1..REALMS as u8).filter(|&r| r != me) {
+                assert_eq!(s.holdings(r), usize::from(rivals != Rivals::None));
+            }
+            assert!(s.news(me).any(|e| e.heard.concerns(me) && e.text.contains("look to you")));
+            // Saved, loaded and sailed on, it is still the same lord.
+            let b = decode(&encode(&s).unwrap()).unwrap();
+            assert!(Game::new(b).me == me && s.realm_name(me) == "Your realm");
+            if rivals == Rivals::Contested {
+                let mut n = s.set_sail(8, rivals, None);
+                assert!(n.played == [me] && n.captains(me) == 1 && n.saga.isles.len() == 1);
+                run(&mut n, 30);
+                assert!(n.captains(me) >= 1);
+            }
+        }
+    }
+}
+
+#[test]
+fn saves_from_before_there_was_a_choice_still_open() {
+    let s = Sim::new(7, Rivals::Contested);
+    let mut old = encode(&s).unwrap();
+    old.truncate(old.len() - 2);
+    old[..8].copy_from_slice(BEFORE_LORDS);
+    let b = decode(&old).unwrap();
+    assert!(b.played == [PLAYER] && b.live == s.live && b.watch.spies.len() == s.watch.spies.len());
+    // One that names nobody is refused.
+    let mut bad = encode(&s).unwrap();
+    *bad.last_mut().unwrap() = 0;
+    assert!(decode(&bad).is_err());
 }

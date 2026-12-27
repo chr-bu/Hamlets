@@ -7,7 +7,7 @@
 use super::hosts::TOWN;
 use super::*;
 
-/// What sets the three apart.
+/// What sets the four apart.
 struct Nature {
     war: f32,    // taste for villages that belong to somebody
     free: f32,   // taste for villages that do not
@@ -20,6 +20,7 @@ struct Nature {
 
 fn nature(realm: u8) -> Nature {
     match realm {
+        1 => Nature { war: 12.0, free: 7.0, prey: 14.0, margin: 1.2, host: 16, busy: 0, seats: 1 },  // the Blue Jarl does a little of everything
         2 => Nature { war: 22.0, free: 0.0, prey: 8.0, margin: 1.1, host: 17, busy: 1, seats: 0 },   // the Red Thane conquers
         3 => Nature { war: 0.0, free: 14.0, prey: 6.0, margin: 1.35, host: 15, busy: 0, seats: 1 },  // the Amber Lady settles, and holds what she has
         _ => Nature { war: 8.0, free: 4.0, prey: 26.0, margin: 1.2, host: 14, busy: 0, seats: 1 },   // the Violet Earl waits for a door left open
