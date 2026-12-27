@@ -1,0 +1,213 @@
+//! Hosts on the march, face to face, and in the villages they come to.
+use super::*;
+
+#[test]
+fn a_weaker_visitor_backs_down_from_a_gentle_host() {
+    let (mut s, a, b) = meeting(Rivals::Neighbourly, Posture::Gentle, 20, 9);
+    run(&mut s, 12);
+    assert_eq!(s.host(a).unwrap().facing.map(|f| f.0), Some(b));
+    assert!(s.host(a).unwrap().describe(&s).starts_with("Facing"));
+    run(&mut s, 15);
+    assert!(told(&s, "drawn up") && told(&s, "backed down") && !told(&s, "lost patience"));
+    assert!(!s.host(b).unwrap().path.is_empty());
+    // Loading a save in the middle of one simply starts it over.
+    assert!(decode(&encode(&s).unwrap()).unwrap().hosts.len() == s.hosts.len());
+}
+
+/// A host is sent from one side of a village to the other. Did it go through the middle, and did it arrive?
+/// The rival host inside is either known of when they set out, or settles in behind their backs.
+fn passing(ours: usize, theirs: usize, seconds: usize, stop: bool, known: bool) -> (Sim, bool, bool) {
+    let (mut s, a, b) = meeting(Rivals::Neighbourly, Posture::Gentle, ours, theirs);
+    let v = s.villages.iter().position(|v| v.realm == PLAYER).unwrap();
+    s.villages[v].realm = 3; // it belongs to those who rest in it
+    let other = s.villages[v].near[0] as usize;
+    s.villages[other].realm = PLAYER; // somewhere to go home to
+    s.host_mut(b).unwrap().realm = 3;
+    s.host_mut(b).unwrap().pos = s.villages[v].c + vec2(4.0, 2.0);
+    let c = s.villages[v].c;
+    s.host_mut(a).unwrap().food = 500.0;
+    // The two sides of the village furthest apart that have a road through it.
+    let w = &s.world;
+    let ring: Vec<_> = (0..24).map(|k| c + glam::Vec2::from_angle(k as f32 * 0.2618) * 45.0).filter(|&p| w.walkable(p) && w.connected(c, p)).collect();
+    let mut best = None;
+    let mut search = Default::default();
+    for &p in &ring {
+        for &q in ring.iter().filter(|q| (**q - p).length() > 80.0) {
+            let Some(l) = s.world.path(&mut search, p, q, false) else { continue };
+            let near = l.iter().map(|n| (*n - c).length()).fold(f32::MAX, f32::min);
+            if best.is_none_or(|b: (f32, _, _)| near < b.0) {
+                best = Some((near, p, q));
+            }
+        }
+    }
+    let (near, from, to) = best.unwrap();
+    assert!(near < 18.0, "no road through: {near}");
+    s.host_mut(a).unwrap().pos = from;
+    for p in s.host(a).unwrap().members.clone().into_iter().chain([s.host(a).unwrap().captain]) {
+        s.pm(p).pos = from;
+    }
+    if stop {
+        s.order(a, Order::Village(v as u16, Deed::Visit));
+        assert!((0..200).any(|_| {
+            run(&mut s, 1);
+            s.host(a).unwrap().path.is_empty()
+        }));
+        run(&mut s, 3);
+    }
+    let rest = s.host(b).unwrap().pos;
+    if !known {
+        s.host_mut(b).unwrap().pos = rest + vec2(200.0, 0.0);
+    }
+    s.order(a, Order::Go(to));
+    s.host_mut(b).unwrap().pos = rest;
+    let across = (to - c).normalize();
+    let mut through = false;
+    for _ in 0..seconds {
+        run(&mut s, 1);
+        let Some(h) = s.host(a) else { break };
+        through |= (h.pos - c).length() < 18.0 && (h.pos - c).dot(across) > 8.0;
+        if (h.pos - to).length() < 3.0 || h.yields {
+            break;
+        }
+    }
+    let there = s.host(a).is_some_and(|h| (h.pos - to).length() < 3.0);
+    (s, through, there)
+}
+
+#[test]
+fn nobody_marches_past_a_rival_host_in_a_village() {
+    // The village is taken while they are on their way: they are stopped, and an even host turns back.
+    let (s, through, there) = passing(11, 11, 200, false, false);
+    assert!(!through && !there && told(&s, "bars the way through") && told(&s, "backed down"));
+    // They know of it: they go round.
+    let (_, through, there) = passing(11, 11, 400, false, true);
+    assert!(!through && there);
+    // Stopping there first does not help.
+    let (s, through, there) = passing(11, 11, 35, true, true);
+    assert!(!through && !there && told(&s, "drawn up"));
+}
+
+#[test]
+fn the_march_goes_on_when_the_way_is_clear() {
+    // Outnumbered, the others give way, and the road is open.
+    let (s, _, there) = passing(24, 9, 400, false, false);
+    assert!(there && told(&s, "bars the way through") && told(&s, "backed down"));
+}
+
+#[test]
+fn even_visitors_leave_a_gentle_host_and_fight_a_firm_one() {
+    let (mut s, _, b) = meeting(Rivals::Neighbourly, Posture::Gentle, 11, 11);
+    run(&mut s, 30);
+    assert!(s.host(b).unwrap().path.is_empty());
+    run(&mut s, 15);
+    assert!(told(&s, "backed down") && !told(&s, "lost patience"));
+    let (mut s, _, _) = meeting(Rivals::Neighbourly, Posture::Firm, 11, 11);
+    run(&mut s, 32);
+    assert!(told(&s, "lost patience"));
+}
+
+#[test]
+fn a_fierce_captain_attacks_and_a_much_weaker_host_flees_a_firm_one() {
+    let (mut s, a, _) = meeting(Rivals::Neighbourly, Posture::Fierce, 12, 11);
+    run(&mut s, 6);
+    assert!(told(&s, "lost patience") && s.host(a).unwrap().fighting);
+    let (mut s, _, _) = meeting(Rivals::Neighbourly, Posture::Firm, 20, 9);
+    run(&mut s, 7);
+    assert!(told(&s, "backed down") && !told(&s, "lost patience"));
+}
+
+#[test]
+fn rivals_attack_only_in_contested_lands_and_only_when_stronger() {
+    for (land, ours, theirs, fight) in [(Rivals::Contested, 8, 16, true), (Rivals::Contested, 12, 14, false), (Rivals::Neighbourly, 8, 16, false)] {
+        let (mut s, _, _) = meeting(land, Posture::Gentle, ours, theirs);
+        run(&mut s, 60);
+        assert_eq!(told(&s, "lost patience"), fight, "{land:?} {ours} {theirs}");
+    }
+}
+
+#[test]
+fn a_sullen_village_rises_unless_a_captain_stays() {
+    let start = |hearts: f32| {
+        let mut s = Sim::new(7, Rivals::None);
+        let home = s.villages.iter().position(|v| v.realm == PLAYER).unwrap();
+        let v = s.villages[home].near[0] as usize;
+        s.villages[v].realm = PLAYER;
+        s.villages[v].hearts = [30.0, hearts, 0.0, 0.0, 0.0];
+        (s, home, v)
+    };
+    // Left alone with a grudge. The chance is there every day, so ask many times over.
+    let rose = |hearts: f32, stay: bool| {
+        let (mut s, _, v) = start(hearts);
+        if stay {
+            let c = s.villages[v].c;
+            s.hosts[0].pos = c;
+            s.hosts[0].path.clear();
+        }
+        (0..60).any(|_| {
+            s.villages[v].hearts[1] = hearts;
+            s.loyalty_day(v);
+            s.villages[v].realm == 0
+        })
+    };
+    assert!(rose(18.0, false) && !rose(18.0, true) && !rose(45.0, false));
+    // A captain who stays brings them round, and the last village never leaves.
+    let (mut s, home, v) = start(18.0);
+    s.hosts[0].pos = s.villages[v].c;
+    s.hosts[0].path.clear();
+    let days = (1..60).find(|_| {
+        s.loyalty_day(v);
+        s.loyal(v)
+    });
+    assert!(days.is_some_and(|d| d > 4));
+    s.villages[v].realm = 0;
+    s.villages[home].hearts[1] = 5.0;
+    s.hosts[0].pos = s.villages[v].c;
+    (0..60).for_each(|_| s.loyalty_day(home));
+    assert!(s.villages[home].realm == PLAYER);
+    // No followers and no new captains from people who are not loyal yet.
+    let h = s.hosts[0].id;
+    s.villages[home].hearts[1] = 40.0;
+    let (c, had) = (s.villages[home].c, s.hosts[0].size());
+    s.hosts[0].pos = c;
+    s.order(h, Order::Village(home as u16, Deed::Muster));
+    run(&mut s, 3);
+    assert!(s.host(h).unwrap().size() <= had);
+    assert!(s.host(h).unwrap().note.contains("would follow you yet"), "{}", s.host(h).unwrap().note);
+}
+
+#[test]
+fn a_captain_can_win_a_village_gently() {
+    let mut s = Sim::new(7, Rivals::None);
+    let home = s.villages.iter().position(|v| v.realm == PLAYER).unwrap();
+    let to = s.villages[home].near[0];
+    let h = s.hosts[0].id;
+    s.order(h, Order::Village(to, Deed::WinOver));
+    let mut t = 0;
+    while s.villages[to as usize].realm != PLAYER && t < 20 * 240 * 4 {
+        s.tick();
+        t += 1;
+    }
+    assert_eq!(s.villages[to as usize].realm, PLAYER, "not won after four days");
+    // It takes days, not minutes, and they still need time before anybody follows the captain.
+    assert!(t > 20 * 240 * 3 / 2 && !s.loyal(to as usize));
+    println!("won after {:.0} seconds", t as f32 * DT);
+}
+
+#[test]
+fn a_fierce_attack_resolves() {
+    let mut s = Sim::new(7, Rivals::None);
+    let home = s.villages.iter().position(|v| v.realm == PLAYER).unwrap();
+    let to = s.villages[home].near[0];
+    let h = s.hosts[0].id;
+    s.muster(h, home, 25);
+    s.host_mut(h).unwrap().posture = Posture::Fierce;
+    s.order(h, Order::Village(to, Deed::WinOver));
+    for _ in 0..20 * 60 * 6 {
+        s.tick();
+    }
+    assert!(s.hosts.iter().all(|h| !h.fighting && h.militia.is_none()), "still fighting");
+    assert!(s.events.iter().any(|e| e.what == What::Clash));
+    for e in s.events.iter().filter(|e| matches!(e.what, What::Clash | What::Rule | What::Death)) {
+        println!("{}", e.text);
+    }
+}

@@ -530,7 +530,7 @@ mod tests {
 
     #[test]
     fn a_slow_chip_gets_a_softer_picture_and_a_fast_one_does_not() {
-        assert_eq!(run(&mut Pace::NEW, 60.0, 0.010, 0.004), (1.0, 0));
+        assert_eq!(run(&mut { Pace::NEW }, 60.0, 0.010, 0.004), (1.0, 0));
         let mut p = Pace::NEW;
         let (s, _) = run(&mut p, 30.0, 0.040, 0.004);
         assert!(s < 0.75 && s > 0.5, "{s}");
@@ -539,8 +539,8 @@ mod tests {
         // When the chip has cooled it gets sharp again.
         assert_eq!(run(&mut p, 6000.0, 0.012, 0.004).0, 1.0);
         // When the processor is what is slow, a softer picture would not help.
-        assert_eq!(run(&mut Pace::NEW, 60.0, 0.010, 0.040), (1.0, 0));
+        assert_eq!(run(&mut { Pace::NEW }, 60.0, 0.010, 0.040), (1.0, 0));
         // However slow, there is a floor.
-        assert!(run(&mut Pace::NEW, 120.0, 0.140, 0.004).0 >= 0.4);
+        assert!(run(&mut { Pace::NEW }, 120.0, 0.140, 0.004).0 >= 0.4);
     }
 }

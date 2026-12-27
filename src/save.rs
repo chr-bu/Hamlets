@@ -1,0 +1,71 @@
+//! How a land is written down, and how older ones are read.
+use crate::sim::*;
+use std::path::PathBuf;
+
+pub const MAGIC: &[u8; 8] = b"WARLRD07";
+pub const BEFORE_FOG: &[u8; 8] = b"WARLRD06";
+pub const BEFORE_TRADE: &[u8; 8] = b"WARLRD05";
+pub const BEFORE_SAGA: &[u8; 8] = b"WARLRD04";
+pub const BEFORE_SKILLS: &[u8; 8] = b"WARLRD03";
+pub const BEFORE_CRAFTS: &[u8; 8] = b"WARLRD02";
+pub const BEFORE_WILDLIFE: &[u8; 8] = b"WARLRD01";
+
+pub fn save_path() -> PathBuf {
+    #[cfg(windows)]
+    if let Ok(d) = std::env::var("APPDATA") {
+        return PathBuf::from(d).join("Warlords").join("land.save");
+    }
+    let base = std::env::var("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from(std::env::var("HOME").unwrap_or(".".into())).join(".local/share"));
+    base.join("warlords/land.save")
+}
+
+pub fn encode(s: &Sim) -> Result<Vec<u8>, String> {
+    let mut v = MAGIC.to_vec();
+    v.extend(postcard::to_stdvec(s).map_err(|e| e.to_string())?);
+    Ok(v)
+}
+pub fn decode(b: &[u8]) -> Result<Sim, String> {
+    // Older saves have the same layout with the last parts missing: add those empty, then fill them.
+    let missing = match b.get(..8) {
+        Some(m) if m == MAGIC => 0,
+        Some(m) if m == BEFORE_FOG => 1,
+        Some(m) if m == BEFORE_TRADE => 2,
+        Some(m) if m == BEFORE_SAGA => 3,
+        Some(m) if m == BEFORE_SKILLS => 4,
+        Some(m) if m == BEFORE_CRAFTS => 5,
+        Some(m) if m == BEFORE_WILDLIFE => 6,
+        _ => return Err("this save is from another version of the game".into()),
+    };
+    let mut v = b[8..].to_vec();
+    if missing > 5 {
+        v.extend(postcard::to_stdvec(&Wild::default()).map_err(|e| e.to_string())?);
+    }
+    if missing > 4 {
+        v.extend(postcard::to_stdvec(&Craft::default()).map_err(|e| e.to_string())?);
+    }
+    if missing > 3 {
+        v.push(0); // nobody has learned anything
+    }
+    if missing > 2 {
+        v.extend(postcard::to_stdvec(&Saga::default()).map_err(|e| e.to_string())?);
+    }
+    if missing > 1 {
+        v.extend(postcard::to_stdvec(&Market::default()).map_err(|e| e.to_string())?);
+    }
+    if missing > 0 {
+        v.extend(postcard::to_stdvec(&Watch::default()).map_err(|e| e.to_string())?);
+    }
+    let mut s: Sim = postcard::from_bytes(&v).map_err(|e| e.to_string())?;
+    if s.wild.animals.is_empty() {
+        s.release_wild();
+    }
+    if s.craft.towns.is_empty() {
+        s.open_mines();
+    }
+    if s.market.stalls.is_empty() {
+        s.open_market();
+    }
+    s.buildings_dirty = true;
+    s.craft.stale = true;
+    Ok(s)
+}
