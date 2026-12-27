@@ -118,7 +118,7 @@ impl Game {
         self.won_seen = true;
     }
     pub fn stay(&mut self) {
-        self.sim.make_peace();
+        self.command(Command::Peace);
         self.voyage = None;
     }
     pub fn sail(&mut self) {
@@ -435,8 +435,12 @@ impl Game {
             }
         }
     }
+    /// Whatever the player asks of the land goes through here, and nowhere else.
+    pub fn command(&mut self, c: Command) -> Answer {
+        self.sim.obey(PLAYER, c)
+    }
     pub fn give(&mut self, h: u32, o: Order) {
-        self.sim.order(h, o);
+        self.command(Command::March(h, o));
         if let Some(h) = self.sim.host(h) {
             if h.path.is_empty() && !h.note.is_empty() && o != Order::Hold {
                 let n = h.note.clone();

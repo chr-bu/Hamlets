@@ -1,5 +1,6 @@
 //! Tests that play whole lands. What several of them need is here.
 mod captains;
+mod commands;
 mod hosts;
 mod land;
 mod rivals;

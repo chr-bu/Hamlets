@@ -573,7 +573,7 @@ fn person(ui: &mut egui::Ui, g: &mut Game, id: Pid, next: &mut Option<Sel>) {
         }
     }
     if let Some(p) = post {
-        g.sim.post_spy(id, p);
+        g.command(Command::PostSpy(id, p));
     }
 }
 
@@ -716,15 +716,15 @@ fn village(ui: &mut egui::Ui, g: &mut Game, v: usize, next: &mut Option<Sel>) {
         }
     }
     if send {
-        if let Some(id) = g.sim.send_spy(v) {
+        if let Answer::Person(id) = g.command(Command::SendSpy(v as u16)) {
             *next = Some(Sel::Person(id));
         }
     }
     if stop {
-        g.sim.craft.towns[v].order = None;
+        g.command(Command::RestSmith(v as u16));
     }
     if let Some(on) = guard {
-        g.sim.set_guard(v, on);
+        g.command(Command::Wall(v as u16, on));
     }
     let s = &g.sim;
     if ours {
@@ -739,8 +739,7 @@ fn village(ui: &mut egui::Ui, g: &mut Game, v: usize, next: &mut Option<Sel>) {
         }
         let r = ui.add_enabled(ready, egui::Button::new("Name a new captain")).on_disabled_hover_text("Every second village that is loyal to you lets you name another captain.");
         if call.is_some() || r.clicked() {
-            if let Some(h) = match call { Some(c) => g.sim.call_up(c, v), None => g.sim.raise_captain(v, PLAYER) } {
-                g.sim.muster(h, v, 5);
+            if let Answer::Host(h) = g.command(Command::Captain(v as u16, call)) {
                 g.active = Some(h);
                 g.sel = Sel::Host(h);
             }
@@ -1037,7 +1036,7 @@ fn captains(ctx: &egui::Context, g: &mut Game) {
                                         (Posture::Fierce, "Fierce", "Take what you came for. People will fight back, and some will die. Attacks rival hosts on sight."),
                                     ] {
                                         if ui.selectable_label(h.posture == p, n).on_hover_text(t).clicked() {
-                                            g.sim.host_mut(h.id).unwrap().posture = p;
+                                            g.command(Command::Bearing(h.id, p));
                                             g.active = Some(h.id);
                                         }
                                     }

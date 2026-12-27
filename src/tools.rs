@@ -373,9 +373,7 @@ fn stand_in(s: &mut sim::Sim) {
     }
     if s.captains(PLAYER) < s.captain_limit(PLAYER) {
         if let Some(&v) = ours.iter().filter(|&&v| s.loyal(v)).max_by_key(|&&v| s.villages[v].folk.len()) {
-            if let Some(h) = s.raise_captain(v, PLAYER) {
-                s.muster(h, v, 5);
-            }
+            s.obey(PLAYER, Command::Captain(v as u16, None));
         }
     }
     let hosts: Vec<u32> = s.banners(PLAYER).filter(|h| !h.fighting && h.path.is_empty() && h.order == Order::Hold).map(|h| h.id).collect();
@@ -390,7 +388,7 @@ fn stand_in(s: &mut sim::Sim) {
         let restless = near(ours.iter().copied().filter(|&v| s.villages[v].hearts[1] < loyal::SULLEN && s.holdings(PLAYER) > 1 && !s.hosts.iter().any(|h| h.id != id && h.realm == PLAYER && h.at(s.villages[v].c))).collect());
         if let Some(v) = restless {
             if (pos - s.villages[v].c).length() > 24.0 {
-                s.order(id, Order::Village(v as u16, Deed::Visit));
+                s.obey(PLAYER, Command::March(id, Order::Village(v as u16, Deed::Visit)));
             }
             continue;
         }
@@ -403,7 +401,7 @@ fn stand_in(s: &mut sim::Sim) {
             }
             _ => continue,
         };
-        s.host_mut(id).unwrap().posture = posture;
-        s.order(id, order);
+        s.obey(PLAYER, Command::Bearing(id, posture));
+        s.obey(PLAYER, Command::March(id, order));
     }
 }

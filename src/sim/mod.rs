@@ -1,6 +1,7 @@
 //! The living part of the game. Everyone here is a persistent individual.
 pub mod alarm;
 pub mod captain;
+pub mod command;
 pub mod craft;
 pub mod hosts;
 pub mod life;
@@ -267,6 +268,7 @@ pub enum Sky { Clear, Cloudy, Rain, Mist, Snow }
 pub enum Rivals { None, Neighbourly, Contested }
 
 pub use captain::Knack;
+pub use command::{Answer, Command};
 pub use craft::{Craft, Make, Missile, Part, Wall};
 pub use hosts::{Deed, Host, Order, Posture};
 pub use market::{Good, Market};
