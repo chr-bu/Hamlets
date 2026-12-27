@@ -27,6 +27,10 @@ pub const DT: f32 = 0.05;
 pub const REALMS: usize = 5;
 pub const PLAYER: u8 = 1;
 pub const REALM_NAMES: [&str; REALMS] = ["Free folk", "Your realm", "The Red Thane", "The Amber Lady", "The Violet Earl"];
+/// A lord in the middle of a sentence.
+pub fn lord_name(realm: u8) -> String {
+    if realm == PLAYER { "you".to_string() } else { REALM_NAMES[realm as usize].replace("The", "the") }
+}
 pub const REALM_RGB: [[u8; 3]; REALMS] = [[196, 186, 164], [58, 118, 196], [186, 52, 44], [222, 160, 42], [134, 74, 168]];
 
 pub type Pid = u32;

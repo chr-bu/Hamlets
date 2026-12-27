@@ -258,7 +258,7 @@ impl Sim {
                     Post::Home => String::new(),
                 };
                 self.tell(What::Clash, at, Some(s.id), PLAYER, format!("{n} was found out {place}, and will not be coming home."));
-                self.die(s.id, "caught as a spy");
+                self.die(s.id, "caught as a spy", End::Died);
             } else if let Some(x) = self.watch.spies.iter_mut().find(|x| x.id == s.id) {
                 x.craft += (1.0 - x.craft) * 0.07;
             }

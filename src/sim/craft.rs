@@ -399,7 +399,7 @@ impl Sim {
         if self.rng.chance(if fierce { 0.25 } else { 0.07 }) {
             self.set_gear(t, None);
             let fallen = Some(self.realm_of(t)).filter(|_| self.p(t).captain);
-            self.die(t, "in a skirmish");
+            self.die(t, "in a skirmish", End::Fell);
             if let Some(realm) = fallen {
                 self.honour(t, realm);
             }

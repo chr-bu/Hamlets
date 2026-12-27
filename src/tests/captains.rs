@@ -120,7 +120,7 @@ fn a_renowned_captain_who_falls_gets_a_monument() {
     // Only those who fall in battle are honoured so.
     let c = s.hosts[0].captain;
     s.skills.insert(c, vec![0.9]);
-    s.die(c, "in their sleep");
+    s.die(c, "in their sleep", End::Died);
     assert!(count(&s) == 1);
 }
 

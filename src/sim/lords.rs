@@ -163,7 +163,7 @@ impl Sim {
             if let (Aim::Win(v), true) = (c.aim, c.hosts.len() > 1) {
                 if self.villages[v].realm == PLAYER {
                     let (n, at) = (self.villages[v].name.clone(), self.villages[c.rally].c);
-                    self.tell(What::Clash, at, None, PLAYER, format!("Travellers say that {} is gathering hosts in {}, and means to march on {n}.", REALM_NAMES[realm as usize].replace("The", "the"), self.villages[c.rally].name));
+                    self.tell(What::Clash, at, None, PLAYER, format!("Travellers say that {} is gathering hosts in {}, and means to march on {n}.", lord_name(realm), self.villages[c.rally].name));
                 }
             }
             lord.plans.push(c);

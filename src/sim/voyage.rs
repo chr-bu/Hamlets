@@ -80,9 +80,9 @@ impl Sim {
         self.p(id).health >= 60.0 && self.p(id).dead.is_none() && self.p(id).host.is_none()
     }
     /// Called while the captain is still in command.
-    pub(super) fn enrol(&mut self, id: Pid, how: &str) {
+    pub(super) fn enrol(&mut self, id: Pid, end: End) {
         if self.leads_for_player(id) || self.waits(id) {
-            let l = self.line(id, if how == "in a skirmish" { End::Fell } else { End::Died });
+            let l = self.line(id, end);
             self.saga.roll.push(l);
             self.saga.waiting.retain(|&w| w != id);
         }

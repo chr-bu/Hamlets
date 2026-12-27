@@ -61,6 +61,21 @@ pub struct Host {
 /// How far from the middle of a village a host still counts as being there.
 pub(super) const TOWN: f32 = 24.0;
 
+/// How a village came under a new lord.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Won { Joined, Yielded, Seized, Taken }
+impl Won {
+    /// The words for it, and what people think of their new lord to begin with.
+    fn spec(self) -> (&'static str, f32) {
+        match self {
+            Won::Joined => ("gladly joined", 45.0),
+            Won::Yielded => ("yielded to", 36.0),
+            Won::Seized => ("was seized by", 18.0),
+            Won::Taken => ("was taken by", 18.0),
+        }
+    }
+}
+
 impl Host {
     pub fn size(&self) -> usize {
         self.members.len() + 1
@@ -736,22 +751,22 @@ impl Sim {
         if t.shut() { k.max(self.storm(v) * 1.25) } else { k }
     }
 
-    fn change_hands(&mut self, v: usize, realm: u8, by: Pid, how: &str) {
+    fn change_hands(&mut self, v: usize, realm: u8, by: Pid, how: Won) {
         (self.craft.towns[v].order, self.craft.towns[v].guard) = (None, self.town(v).walled());
         let old = self.villages[v].realm;
         let vil = &mut self.villages[v];
         vil.realm = realm;
         vil.hearts[old as usize] *= 0.4;
         // How it was won is not forgotten.
-        let joined = how == "gladly joined";
-        vil.hearts[realm as usize] = if joined { 45.0 } else if how == "yielded to" { 36.0 } else { 18.0 };
+        let (done, hearts) = how.spec();
+        vil.hearts[realm as usize] = hearts;
         for h in vil.hearts.iter_mut().enumerate().filter(|h| h.0 != realm as usize) {
             *h.1 = h.1.min(40.0);
         }
         let (n, c) = (vil.name.clone(), vil.c);
         let folk = vil.folk.clone();
         let day = self.day;
-        let who = if realm == PLAYER { "you".to_string() } else { REALM_NAMES[realm as usize].replace("The", "the") };
+        let who = lord_name(realm);
         for p in folk {
             if self.p(p).age(day) > 8.0 {
                 self.pm(p).remember(day, format!("{n} came under {}.", if realm == PLAYER { "a new lord" } else { &who }));
@@ -759,8 +774,8 @@ impl Sim {
         }
         // If either side is the player, they will want to know.
         let tell_to = if old == PLAYER { PLAYER } else { realm };
-        self.tell(What::Rule, c, Some(by), tell_to, format!("{n} {how} {who}."));
-        if realm == PLAYER && !joined {
+        self.tell(What::Rule, c, Some(by), tell_to, format!("{n} {done} {who}."));
+        if realm == PLAYER && how != Won::Joined {
             self.tell(What::Rule, c, Some(by), PLAYER, format!("The people of {n} are sullen. They may rise if no captain stays with them."));
         }
         self.buildings_dirty = true;
@@ -847,7 +862,7 @@ impl Sim {
             let (mine, theirs) = (vil.hearts[realm as usize], vil.hearts[own]);
             if mine > 45.0 && mine > theirs + 5.0 {
                 self.learn(cap, Knack::Speech, 0.06);
-                self.change_hands(v, realm, cap, if posture == Posture::Gentle { "gladly joined" } else { "yielded to" });
+                self.change_hands(v, realm, cap, if posture == Posture::Gentle { Won::Joined } else { Won::Yielded });
                 if let Some(h) = self.host_mut(id) {
                     h.order = Order::Hold;
                 }
@@ -996,7 +1011,7 @@ impl Sim {
         let (Some(lead), true) = (lead, n > 1) else {
             let cap = self.host(foe).unwrap().captain;
             let r = self.host(foe).unwrap().realm;
-            return self.change_hands(v, r, cap, "was seized by");
+            return self.change_hands(v, r, cap, Won::Seized);
         };
         let h = self.new_host(own, lead);
         self.host_mut(h).unwrap().militia = Some(v as u16);
@@ -1120,7 +1135,7 @@ impl Sim {
             self.disband(lid);
         }
         if let Some(v) = lost_v {
-            self.change_hands(v as usize, realm, cap, "was taken by");
+            self.change_hands(v as usize, realm, cap, Won::Taken);
         }
         if mine.is_some() {
             self.disband(id);

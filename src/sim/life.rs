@@ -109,7 +109,7 @@ impl Sim {
         self.tell(What::Love, c, Some(a), realm, format!("{x} and {y} were married in {n}."));
     }
 
-    pub fn die(&mut self, id: Pid, how: &str) {
+    pub fn die(&mut self, id: Pid, how: &str, end: End) {
         let day = self.day;
         if self.p(id).dead.is_some() {
             return;
@@ -132,7 +132,7 @@ impl Sim {
         if self.p(id).job == Job::Shepherd {
             self.set_job(id, Job::Elder);
         }
-        self.enrol(id, how);
+        self.enrol(id, end);
         self.watch.spies.retain(|s| s.id != id);
         self.watch.veterans.remove(&id);
         let home = self.p(id).home as usize;
@@ -297,7 +297,7 @@ impl Sim {
         let risk = if age > 58.0 { ((age - 58.0) / 34.0).powi(2) * 0.7 } else { 0.0015 } / YEAR;
         if self.rng.chance(risk) {
             let how = if age > 66.0 { *self.rng.pick(&["in their sleep", "of old age", "by the hearth"]) } else { "of a fever" };
-            return self.die(id, how);
+            return self.die(id, how, End::Died);
         }
         let p = self.p(id);
         if p.female && age > 17.0 && age < 43.0 {
