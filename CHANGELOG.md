@@ -5,6 +5,10 @@ What has changed in each release of Warlords, newest first. The downloads are on
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.1.6 (2026-12-27)
+
 ### New
 - A village on its guard rings its bell when a host comes to take it by force. Those outside run in, the children, the old and the timid go indoors, the watch climbs the gate towers and the others stand ready on the green. Until it is over nobody works.
 - Besiegers have a battering ram, and draw up in rows in front of the gate, out of reach of stones.
@@ -13,6 +17,7 @@ What has changed in each release of Warlords, newest first. The downloads are on
 - Gates close when the bell rings, not at the first blow, and hold two to three times as long. A host that loses half its people before a gate gives up and goes home. It takes about 30 to storm a village with walls, and more than that before they open to a firm captain without a fight.
 - A village with walls that has shut its gates lets no host of another lord march through on the way to somewhere else. They go round, or stop if there is no way round. If the gates are shut while they are on the way, they look for another way. This goes for your own hosts too.
 - A new land starts with "Rivals" chosen. "Alone" and "Neighbours" are still there on the start screen.
+- Saves from earlier versions still open. A game saved while a bell is ringing does not open in 0.1.5.
 
 ## 0.1.5 (2026-12-26)
 
