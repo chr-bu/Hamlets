@@ -1810,7 +1810,7 @@ mod tests {
 
     #[test]
     fn gates_open_to_a_firm_host_that_is_plainly_stronger() {
-        let (mut s, v, h) = walled(Posture::Firm, 14);
+        let (mut s, v, h) = walled(Posture::Firm, 20);
         for p in s.host(h).unwrap().members.clone() {
             s.set_gear(p, Some(Make::Swords));
         }

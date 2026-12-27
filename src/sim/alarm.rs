@@ -56,6 +56,14 @@ impl Sim {
             let Some((cap, realm, _, gate)) = foe else {
                 if let Some(a) = was.filter(|a| self.ticks > a.last + CALM) {
                     self.craft.alarms[v] = None;
+                    // Those still on the run can stop running.
+                    for id in self.villages[v].folk.clone() {
+                        let p = self.pm(id);
+                        if matches!(p.task.kind, Kind::Shelter | Kind::Ready) && !p.task.doing {
+                            p.path.clear();
+                            p.task = Task { kind: Kind::Idle, doing: true, t: 1.0, r: 0 };
+                        }
+                    }
                     if own == PLAYER && a.last > a.since + 200 {
                         self.tell(What::Clash, c, None, PLAYER, format!("The danger is over, and {} goes back to its work.", self.villages[v].name));
                     }
