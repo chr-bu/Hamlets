@@ -19,7 +19,7 @@ fn a_fierce_captain_puts_the_smith_to_swords_and_the_host_takes_them_up() {
     println!("{} swords for {} after four days", s.armed(host, Make::Swords), host.size());
     assert!(s.armed(host, Make::Swords) >= 4 && s.might(host) > bare + 1.5);
     assert_eq!(s.gear(host.captain), Some(Make::Swords));
-    for e in s.events.iter().filter(|e| e.text.contains("from the smithy")) {
+    for e in s.news(PLAYER).filter(|e| e.text.contains("from the smithy")) {
         println!("{}", e.text);
     }
     assert!(told(&s, "took 1 sword from the smithy") && told(&s, "armed now"));
@@ -36,7 +36,7 @@ fn a_rack_full_of_weapons_is_handed_out_in_one_entry() {
     s.craft.towns[v].stock = vec![0, 3, 2];
     s.tick();
     run(&mut s, 20);
-    let l: Vec<&str> = s.events.iter().filter(|e| e.text.contains("from the smithy")).map(|e| e.text.as_str()).collect();
+    let l: Vec<&str> = s.news(PLAYER).filter(|e| e.text.contains("from the smithy")).map(|e| e.text.as_str()).collect();
     println!("{l:?}");
     assert!(l.len() == 1 && l[0].contains("took 3 bows and 2 swords from the smithy") && l[0].contains("5 of"));
 }

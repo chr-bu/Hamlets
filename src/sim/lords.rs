@@ -161,9 +161,10 @@ impl Sim {
             let Some(c) = self.choose(realm, lord, &ready, &nat) else { break };
             ready.retain(|h| !c.hosts.contains(h));
             if let (Aim::Win(v), true) = (c.aim, c.hosts.len() > 1) {
-                if self.villages[v].realm == PLAYER {
+                let to = self.villages[v].realm;
+                if to > 0 {
                     let (n, at) = (self.villages[v].name.clone(), self.villages[c.rally].c);
-                    self.tell(What::Clash, at, None, PLAYER, format!("Travellers say that {} is gathering hosts in {}, and means to march on {n}.", lord_name(realm), self.villages[c.rally].name));
+                    self.whisper(What::Clash, at, None, to, format!("Travellers say that {} is gathering hosts in {}, and means to march on {n}.", lord_name(realm), self.villages[c.rally].name));
                 }
             }
             lord.plans.push(c);
@@ -497,9 +498,10 @@ impl Sim {
         for &h in &c.hosts {
             self.send(h, Order::Village(c.rally as u16, Deed::Visit), Posture::Gentle);
         }
-        if self.villages[v].realm == PLAYER {
+        let to = self.villages[v].realm;
+        if to > 0 && to != realm {
             let (n, at) = (self.villages[v].name.clone(), self.villages[v].c);
-            self.tell(What::Clash, at, None, PLAYER, format!("{} has thought better of marching on {n}.", REALM_NAMES[realm as usize]));
+            self.whisper(What::Clash, at, None, to, format!("{} has thought better of marching on {n}.", REALM_NAMES[realm as usize]));
         }
         false
     }

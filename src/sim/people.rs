@@ -459,7 +459,7 @@ impl Sim {
                         if b_kind == BKind::Monument {
                             return self.unveil(r);
                         }
-                        self.tell(What::Work, p, Some(id), realm, format!("A new {k} stands in {name}."));
+                        self.tell(What::Work, p, Some(id), &[realm], format!("A new {k} stands in {name}."));
                     }
                 }
             }

@@ -92,9 +92,8 @@ impl Sim {
                     continue;
                 };
                 if !self.craft.opened[v] && !inside && self.town(v).shut() {
-                    let to = if own == PLAYER || realm == PLAYER { PLAYER } else { own };
                     let why = if own == 0 { "would rather not fight" } else { "has no heart to fight for its lord" };
-                    self.tell(What::Clash, c, None, to, format!("{} {why}, and opens its gates to {}.", self.villages[v].name, self.p(cap).full()));
+                    self.tell(What::Clash, c, None, &[own, realm], format!("{} {why}, and opens its gates to {}.", self.villages[v].name, self.p(cap).full()));
                 }
                 self.craft.opened[v] = true;
                 self.calm(v, true);
@@ -105,8 +104,7 @@ impl Sim {
             if was.is_some() {
                 continue;
             }
-            let to = if own == PLAYER || realm == PLAYER { PLAYER } else { own };
-            self.tell(What::Clash, c, None, to, format!("The bell is ringing in {}: {}'s host is coming.", self.villages[v].name, self.p(cap).full()));
+            self.tell(What::Clash, c, None, &[own, realm], format!("The bell is ringing in {}: {}'s host is coming.", self.villages[v].name, self.p(cap).full()));
             // Everybody drops what they are doing, one a little sooner than the other.
             for id in self.villages[v].folk.clone() {
                 if !self.heeds(id) {
@@ -132,8 +130,8 @@ impl Sim {
                 p.task = Task { kind: Kind::Idle, doing: true, t: 1.0, r: 0 };
             }
         }
-        if !opened && self.villages[v].realm == PLAYER && a.last > a.since + 200 {
-            self.tell(What::Clash, self.villages[v].c, None, PLAYER, format!("The danger is over, and {} goes back to its work.", self.villages[v].name));
+        if !opened && a.last > a.since + 200 {
+            self.whisper(What::Clash, self.villages[v].c, None, self.villages[v].realm, format!("The danger is over, and {} goes back to its work.", self.villages[v].name));
         }
     }
     /// The gate that a host is on its way to.

@@ -469,16 +469,9 @@ fn hear(g: &mut Game, mix: &Mutex<audio::Mix>) {
     let wet = (0..8).filter(|k| s.world.h(g.cam.at + Vec2::from_angle(*k as f32 * 0.785) * (18.0 + g.cam.dist * 0.3)) < 0.0).count() as f32 / 8.0;
     let fire = s.villages.iter().map(|v| (v.c - g.cam.at).length()).fold(999.0, f32::min);
     let lit = (17.5..22.5).contains(&h) && s.wet < 0.75;
-    let mut bell = false;
     // Ring for weddings and changes of allegiance that concern the player.
-    let n = s.events.len();
-    if n != g.seen || n == 400 {
-        if let Some(e) = s.events.back() {
-            let fresh = s.day - e.day < 0.002;
-            bell = fresh && e.realm == PLAYER && matches!(e.what, What::Rule | What::Love);
-        }
-        g.seen = n;
-    }
+    let bell = s.news(PLAYER).take_while(|e| e.day > g.seen).any(|e| e.heard.concerns(PLAYER) && matches!(e.what, What::Rule | What::Love));
+    g.seen = s.day;
     let feast = s.villages.iter().any(|v| (v.c - g.cam.at).length() < 40.0 && v.feast.is_some_and(|f| f.0 == s.day as u32 && !matches!(f.1, FeastKind::Yule)));
     let k = if g.sound { 1.0 } else { 0.0 };
     // How near the closest one of a kind is, 0 to 1. Calls carry further in the open.

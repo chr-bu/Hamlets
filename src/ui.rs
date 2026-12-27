@@ -1149,7 +1149,7 @@ fn chronicle(ctx: &egui::Context, g: &mut Game) {
             });
             let list = egui::ScrollArea::vertical().max_height(tall).auto_shrink([true, g.log == 0.0]).show(ui, |ui| {
                 ui.set_width(395.0);
-                for e in g.sim.events.iter().rev().filter(|e| g.all_news || e.realm == PLAYER).take(200) {
+                for e in g.sim.news(PLAYER).filter(|e| g.all_news || e.heard.concerns(PLAYER)).take(200) {
                     let c = match e.what {
                         What::Birth => Color32::from_rgb(196, 214, 150),
                         What::Death => Color32::from_rgb(170, 164, 168),

@@ -323,7 +323,7 @@ pub fn simulate(seed: u32, years: f32) {
     for e in s.events.iter().filter(|e| e.what == sim::What::Wild).rev().take(24) {
         println!("  {}: {}", s.date(e.day), e.text);
     }
-    for e in s.events.iter().filter(|e| e.realm < 5).rev().take(8) {
+    for e in s.events.iter().rev().take(8) {
         println!("  {}: {}", s.date(e.day), e.text);
     }
 }

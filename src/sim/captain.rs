@@ -62,10 +62,8 @@ impl Sim {
         }
         let (r, who, day) = (rank_name(now), k.spec().who, self.day);
         self.pm(id).remember(day, format!("Became a {r} {who}."));
-        if self.realm_of(id) == PLAYER {
-            let (n, at) = (self.p(id).full(), self.p(id).pos);
-            self.tell(What::Rule, at, Some(id), PLAYER, format!("{n} has become a {r} {who}."));
-        }
+        let (n, at) = (self.p(id).full(), self.p(id).pos);
+        self.whisper(What::Rule, at, Some(id), self.realm_of(id), format!("{n} has become a {r} {who}."));
     }
     pub(super) fn pace(&self, captain: Pid) -> f32 {
         1.0 + 0.35 * self.knack(captain, Knack::March)
@@ -108,8 +106,7 @@ impl Sim {
         let b = self.put(v, BKind::Monument, p, d, 0.02);
         self.buildings[b as usize].folk = vec![id];
         let (n, vn) = (self.p(id).full(), self.villages[v].name.clone());
-        let to = if realm == PLAYER { PLAYER } else { self.villages[v].realm };
-        self.tell(What::Work, p, Some(id), to, format!("{vn} mourns {n}, the renowned {what}, and will raise a monument."));
+        self.tell(What::Work, p, Some(id), &[realm, self.villages[v].realm], format!("{vn} mourns {n}, the renowned {what}, and will raise a monument."));
     }
     pub(super) fn unveil(&mut self, b: u32) {
         let (v, p) = (self.buildings[b as usize].village as usize, self.buildings[b as usize].p);
@@ -124,6 +121,6 @@ impl Sim {
                 k.remember(day, format!("Saw the monument to {n} finished."));
             }
         }
-        self.tell(What::Work, p, Some(id), realm, format!("The monument to {n} stands in {vn}."));
+        self.tell(What::Work, p, Some(id), &[realm], format!("The monument to {n} stands in {vn}."));
     }
 }

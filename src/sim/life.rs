@@ -42,7 +42,7 @@ impl Sim {
                 self.pm(a).remember(day, format!("Asked {y} to marry me."));
                 self.pm(b).remember(day, format!("Said yes to {x}."));
                 let (c, realm, n) = (self.villages[v].c, self.villages[v].realm, self.villages[v].name.clone());
-                self.tell(What::Love, c, Some(a), realm, format!("{x} and {y} of {n} are to be married tomorrow."));
+                self.tell(What::Love, c, Some(a), &[realm], format!("{x} and {y} of {n} are to be married tomorrow."));
             }
         }
     }
@@ -106,7 +106,7 @@ impl Sim {
             }
         }
         let (c, realm, n) = (self.villages[v].c, self.villages[v].realm, self.villages[v].name.clone());
-        self.tell(What::Love, c, Some(a), realm, format!("{x} and {y} were married in {n}."));
+        self.tell(What::Love, c, Some(a), &[realm], format!("{x} and {y} were married in {n}."));
     }
 
     pub fn die(&mut self, id: Pid, how: &str, end: End) {
@@ -151,7 +151,7 @@ impl Sim {
         p.pos = g;
         p.prev = g;
         let (realm, vn) = (self.villages[v].realm, self.villages[v].name.clone());
-        self.tell(What::Death, g, Some(id), realm, format!("{full} of {vn} died, {how}, aged {age}."));
+        self.tell(What::Death, g, Some(id), &[realm], format!("{full} of {vn} died, {how}, aged {age}."));
     }
 
     pub fn new_day(&mut self) {
@@ -210,10 +210,8 @@ impl Sim {
         };
         if let Some((k, n)) = feast {
             self.villages[v].feast = Some((today, k));
-            if self.villages[v].realm == PLAYER {
-                let (c, vn) = (self.villages[v].c, self.villages[v].name.clone());
-                self.tell(What::Feast, c, None, PLAYER, format!("{vn} will light the fire for {n} this evening."));
-            }
+            let (c, vn, realm) = (self.villages[v].c, self.villages[v].name.clone(), self.villages[v].realm);
+            self.whisper(What::Feast, c, None, realm, format!("{vn} will light the fire for {n} this evening."));
         }
         self.market_day(v);
         self.loyalty_day(v);
@@ -346,6 +344,6 @@ impl Sim {
         }
         let (realm, at) = (self.villages[v].realm, self.buildings[home as usize].door());
         let (x, y) = (self.p(mother).name.clone(), self.p(father).full());
-        self.tell(What::Birth, at, Some(c), realm, format!("{name} was born to {x} and {y} in {vn}."));
+        self.tell(What::Birth, at, Some(c), &[realm], format!("{name} was born to {x} and {y} in {vn}."));
     }
 }

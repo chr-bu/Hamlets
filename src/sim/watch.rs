@@ -67,12 +67,6 @@ impl Sim {
     pub fn spy(&self, id: Pid) -> Option<&Spy> {
         self.watch.spies.iter().find(|s| s.id == id)
     }
-    /// News of a host, which is no news to us when nobody of ours was there.
-    pub(super) fn tell_host(&mut self, at: Vec2, who: Option<Pid>, realm: u8, text: String) {
-        if realm == PLAYER || self.in_sight(at) {
-            self.tell(What::Rule, at, who, realm, text);
-        }
-    }
     /// Is a spy of ours among them, who hears what they are up to?
     pub fn overheard(&self, h: u32) -> bool {
         !self.foggy() || self.host(h).is_some_and(|h| h.realm == PLAYER) || self.watch.spies.iter().any(|s| s.there && s.post == Post::Host(h))
@@ -115,7 +109,7 @@ impl Sim {
         let (n, a, b, at, day) = (self.p(id).full(), self.villages[from].name.clone(), self.villages[to].name.clone(), self.villages[from].c, self.day);
         self.pm(id).remember(day, format!("Set out for {b}, dressed as a trader."));
         self.pm(id).carry = Item::Cart;
-        self.tell(What::Rule, at, Some(id), PLAYER, format!("{n} of {a} is on the way to {b}, dressed as a trader."));
+        self.whisper(What::Rule, at, Some(id), PLAYER, format!("{n} of {a} is on the way to {b}, dressed as a trader."));
         self.spy_step(id);
         Some(id)
     }
@@ -164,7 +158,7 @@ impl Sim {
                     // The host is no more. Go where there are people.
                     let v = self.nearest(me, |_| true).unwrap();
                     let (n, vn) = (self.p(id).full(), self.villages[v].name.clone());
-                    self.tell(What::Rule, me, Some(id), PLAYER, format!("{n} reports that the host has broken up, and will wait in {vn}."));
+                    self.whisper(What::Rule, me, Some(id), PLAYER, format!("{n} reports that the host has broken up, and will wait in {vn}."));
                     return self.post_spy(id, Post::Village(v as u16));
                 }
             },
@@ -178,7 +172,7 @@ impl Sim {
                     p.task = Task { kind: Kind::Idle, doing: true, t: 1.0, r: 0 };
                     p.remember(day, "Came home, and said little about where from.");
                     let n = self.p(id).full();
-                    return self.tell(What::Rule, me, Some(id), PLAYER, format!("{n} is safely home again."));
+                    return self.whisper(What::Rule, me, Some(id), PLAYER, format!("{n} is safely home again."));
                 }
                 (door, 1.0, 0)
             }
@@ -199,7 +193,7 @@ impl Sim {
             Post::Host(h) => format!("{n} has slipped in among the people of {}.", self.host(h).map_or("a captain".into(), |h| self.p(h.captain).full())),
             Post::Home => return,
         };
-        self.tell(What::Rule, at, Some(id), PLAYER, t);
+        self.whisper(What::Rule, at, Some(id), PLAYER, t);
     }
 
     /// Now and then, what is in sight and what was.
@@ -257,7 +251,7 @@ impl Sim {
                     Post::Host(h) => self.host(h).map_or("abroad".into(), |h| format!("in {}'s host", self.p(h.captain).name)),
                     Post::Home => String::new(),
                 };
-                self.tell(What::Clash, at, Some(s.id), PLAYER, format!("{n} was found out {place}, and will not be coming home."));
+                self.whisper(What::Clash, at, Some(s.id), PLAYER, format!("{n} was found out {place}, and will not be coming home."));
                 self.die(s.id, "caught as a spy", End::Died);
             } else if let Some(x) = self.watch.spies.iter_mut().find(|x| x.id == s.id) {
                 x.craft += (1.0 - x.craft) * 0.07;

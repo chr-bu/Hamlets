@@ -46,9 +46,9 @@ fn hosts_are_only_seen_where_we_have_people() {
     run(&mut s, 2);
     assert!(last(&s).is_none());
     // Fights among others are not heard of.
-    let n = s.events.len();
-    s.tell(What::Clash, far, None, 2, "Far away.".into());
-    assert_eq!(s.events.len(), n);
+    s.tell(What::Clash, far, None, &[2, 3], "Far away.".into());
+    let told = |s: &Sim, r: u8| s.news(r).any(|e| e.text == "Far away.");
+    assert!(!told(&s, PLAYER) && told(&s, 2) && told(&s, 3), "the wrong people heard of a fight");
     // No fog in peace, nor where the others are only neighbours.
     s.make_peace();
     assert!(s.unseen().is_empty() && Sim::new(7, Rivals::Neighbourly).unseen().is_empty());

@@ -497,7 +497,7 @@ impl Sim {
         }
         w.told.push((topic, v as u16, day));
         let (n, r) = (self.villages[v].name.clone(), self.villages[v].realm);
-        self.tell(What::Wild, at, who, r, text(&n));
+        self.tell(What::Wild, at, who, &[r], text(&n));
     }
 
     // ------------------------------------------------------------ every tick

@@ -70,7 +70,7 @@ pub struct Game {
     pub music: bool,
     pub sound: bool,
     pub scale: f32,
-    pub seen: usize,
+    pub seen: f32,
     /// Scenery resolution as a share of the screen's, and what it has been lowered to for now.
     pub sharp: f32,
     pub sharp_now: f32,
@@ -92,7 +92,7 @@ impl Game {
         let decor = Decor::new(&sim);
         let active = sim.hosts.iter().find(|h| h.realm == PLAYER).map(|h| h.id);
         let won_seen = sim.won;
-        let seen = sim.events.len();
+        let seen = sim.day;
         Game {
             sim, decor, goal: cam.clone(), cam, vp: Mat4::IDENTITY, eye: Vec3::ZERO, size: vec2(1.0, 1.0), sel: Sel::None, active, follow: false, speed: 1.0, paused: false,
             acc: 0.0, mode: Mode::Title, all_news: false, news: true, help: false, borders: true, ask: None, toast: None, ping: None, won_seen, voyage: None, names: vec![], fresh_land: true,

@@ -50,7 +50,7 @@ fn run(s: &mut Sim, seconds: usize) {
 }
 
 fn told(s: &Sim, w: &str) -> bool {
-    s.events.iter().any(|e| e.text.contains(w))
+    s.news(PLAYER).any(|e| e.text.contains(w))
 }
 
 fn until(s: &mut Sim, seconds: usize, w: &str) -> bool {

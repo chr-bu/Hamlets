@@ -103,7 +103,7 @@ impl Sim {
         (p.captain, p.pos, p.prev) = (true, at, at);
         p.remember(day, "Took command of a host again.");
         let (n, vn) = (self.p(id).full(), self.villages[v].name.clone());
-        self.tell(What::Rule, at, Some(id), PLAYER, format!("{n} has answered your call, and takes command in {vn}."));
+        self.tell(What::Rule, at, Some(id), &[PLAYER], format!("{n} has answered your call, and takes command in {vn}."));
         Some(h)
     }
 
@@ -122,7 +122,7 @@ impl Sim {
             h.path.clear();
         }
         let c = self.villages.iter().find(|v| v.realm == PLAYER).map_or(vec2(SIZE, SIZE) * 0.5, |v| v.c);
-        self.tell(What::Rule, c, None, PLAYER, "The other lords have made peace with you.".into());
+        self.tell(What::Rule, c, None, &[PLAYER], "The other lords have made peace with you.".into());
     }
 
     /// Captains who would sail, the most experienced first, and those who would stay behind.
@@ -244,7 +244,7 @@ impl Sim {
         }
         let n = self.saga.waiting.len();
         let who = if n == 1 { "a captain".to_string() } else { format!("{n} captains") };
-        self.tell(What::Rule, c, None, PLAYER, format!("You have come ashore at {vn} with {who}, and {} people in all.", new.len()));
+        self.tell(What::Rule, c, None, &[PLAYER], format!("You have come ashore at {vn} with {who}, and {} people in all.", new.len()));
         if let Some(&lead) = self.saga.waiting.first() {
             if let Some(h) = self.call_up(lead, v) {
                 self.muster(h, v, 10);

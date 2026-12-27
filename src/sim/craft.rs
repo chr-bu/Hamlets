@@ -294,9 +294,9 @@ impl Sim {
             self.pm(id).remember(day, line);
         }
         if done {
-            let wanted = realm == PLAYER && self.banners(PLAYER).any(|h| [h.captain].iter().chain(&h.members).any(|&p| self.gear(p).is_none()));
+            let wanted = self.banners(realm).any(|h| [h.captain].iter().chain(&h.members).any(|&p| self.gear(p).is_none()));
             let text = if m.weapon() { format!("The rack at the smithy in {vn} is full of {}.{}", s.many, if wanted { " A host that rests there will take them up." } else { "" }) } else { format!("There is a new plough for every field in {vn}.") };
-            self.tell(What::Work, c, Some(id), realm, text);
+            self.tell(What::Work, c, Some(id), &[realm], text);
             if !m.weapon() {
                 self.craft.towns[v].order = None;
             }
@@ -336,10 +336,7 @@ impl Sim {
         let handed = std::mem::take(&mut h.handed);
         let Some(&(v, first, _)) = handed.first() else { return };
         let h = self.host(host).unwrap();
-        if h.realm != PLAYER {
-            return;
-        }
-        let (cap, pos, size) = (h.captain, h.pos, h.size());
+        let (cap, pos, size, realm) = (h.captain, h.pos, h.size(), h.realm);
         let armed = Make::ALL.iter().filter(|m| m.weapon()).map(|&m| self.armed(h, m)).sum::<usize>();
         let gear: Vec<Make> = handed.iter().map(|a| a.2).collect();
         let (n, vn, what) = (self.p(cap).full(), &self.villages[v].name, listed(&gear));
@@ -349,7 +346,7 @@ impl Sim {
             1 => format!("{} of {n}'s host took {what} from the smithy in {vn}. {now}.", self.p(first).full()),
             _ => format!("{n}'s host took {what} from the smithy in {vn}. {now}."),
         };
-        self.tell(What::Work, pos, Some(cap), PLAYER, text);
+        self.whisper(What::Work, pos, Some(cap), realm, text);
     }
     pub(super) fn take_weapon(&mut self, v: usize, captain: bool) -> Option<Make> {
         let t = &self.craft.towns[v];
@@ -457,7 +454,7 @@ impl Sim {
             self.craft.towns[v].wall = Some(w);
             self.craft.towns[v].pit = self.stone_site(v);
         }
-        self.tell(What::Work, c, None, realm, if on { format!("{n} has begun to raise walls.") } else { format!("{n} has stopped work on its walls.") });
+        self.tell(What::Work, c, None, &[realm], if on { format!("{n} has begun to raise walls.") } else { format!("{n} has stopped work on its walls.") });
     }
 
     fn stone_site(&self, v: usize) -> Option<Vec2> {
@@ -606,7 +603,7 @@ impl Sim {
         }
         if whole {
             let (c, n, realm) = (self.villages[v].c, self.villages[v].name.clone(), self.villages[v].realm);
-            self.tell(What::Work, c, None, realm, format!("The walls of {n} are finished."));
+            self.tell(What::Work, c, None, &[realm], format!("The walls of {n} are finished."));
         }
     }
     /// All at once, for tests and pictures.
@@ -713,7 +710,7 @@ impl Sim {
         let (cap, realm, pos, might) = (h.captain, h.realm, h.pos, self.might(h));
         let own = self.villages[v].realm;
         let vn = self.villages[v].name.clone();
-        let to = if own == PLAYER || realm == PLAYER { PLAYER } else { realm };
+        let to = &[own, realm];
         if h.posture != Posture::Fierce && !matches!(h.order, Order::Attack(_)) {
             let h = self.host_mut(id).unwrap();
             h.path.clear();
@@ -788,7 +785,7 @@ impl Sim {
         let h = self.host(id).unwrap();
         let (cap, realm, pos) = (h.captain, h.realm, h.pos);
         let (n, vn) = (self.p(cap).full(), self.villages[v].name.clone());
-        let to = if self.villages[v].realm == PLAYER || realm == PLAYER { PLAYER } else { realm };
+        let to = &[self.villages[v].realm, realm];
         self.tell(What::Clash, pos, Some(cap), to, format!("{n} has given up the attack on {vn}, with half the host lost before the gate."));
         let day = self.day;
         self.pm(cap).remember(day, format!("Was beaten back from the gates of {vn}."));

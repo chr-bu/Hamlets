@@ -426,6 +426,6 @@ impl Sim {
         }
         let v = &self.villages[home];
         let (c, name) = (v.c, v.name.clone());
-        self.tell(What::Rule, c, None, PLAYER, format!("The people of {name} look to you."));
+        self.tell(What::Rule, c, None, &[PLAYER], format!("The people of {name} look to you."));
     }
 }

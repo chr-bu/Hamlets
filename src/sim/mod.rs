@@ -8,6 +8,7 @@ pub mod life;
 pub mod lords;
 pub mod loyal;
 pub mod market;
+pub mod news;
 pub mod names;
 pub mod people;
 pub mod setup;
@@ -253,19 +254,6 @@ pub struct Beast {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
-pub enum What { Birth, Death, Love, Rule, Clash, Feast, Work, Wild }
-
-#[derive(Clone, Serialize, Deserialize)]
-pub struct Event {
-    pub day: f32,
-    pub what: What,
-    pub text: String,
-    pub pos: Vec2,
-    pub who: Option<Pid>,
-    pub realm: u8,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Sky { Clear, Cloudy, Rain, Mist, Snow }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -276,6 +264,7 @@ pub use command::{Answer, Command};
 pub use craft::{Craft, Make, Missile, Part, Wall};
 pub use hosts::{Deed, Host, Order, Posture};
 pub use market::{Good, Market};
+pub use news::{Event, What};
 pub use voyage::{End, Saga};
 pub use watch::{Post, Watch};
 pub use wild::{Act, Animal, Sp, Wild};
@@ -371,16 +360,6 @@ impl Sim {
         match p.host.and_then(|h| self.host(h)) {
             Some(h) => h.realm,
             None => self.villages[p.village as usize].realm,
-        }
-    }
-    pub fn tell(&mut self, what: What, pos: Vec2, who: Option<Pid>, realm: u8, text: String) {
-        // Nobody hears of a fight among others that none of ours has seen.
-        if what == What::Clash && realm != PLAYER && !self.in_sight(pos) {
-            return;
-        }
-        self.events.push_back(Event { day: self.day, what, text, pos, who, realm });
-        if self.events.len() > 400 {
-            self.events.pop_front();
         }
     }
     pub fn near(&self, p: Vec2, r: f32, mut f: impl FnMut(Pid)) {

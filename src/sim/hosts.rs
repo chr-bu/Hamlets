@@ -386,7 +386,7 @@ impl Sim {
         let Some(v) = self.leads_through(&way, &l) else { return };
         self.order(id, o);
         if self.host(id).is_some_and(|h| h.path.is_empty()) {
-            let to = if self.villages[v].realm == PLAYER || realm == PLAYER { PLAYER } else { realm };
+            let to = &[self.villages[v].realm, realm];
             let t = format!("{} can go no further: {} has shut its gates, and there is no way round.", self.p(cap).full(), self.villages[v].name);
             self.tell(What::Clash, pos, Some(cap), to, t);
         }
@@ -462,7 +462,7 @@ impl Sim {
             if !self.won && self.holdings(PLAYER) * 3 >= self.villages.len() * 2 {
                 self.won = true;
                 let c = self.villages.iter().find(|v| v.realm == PLAYER).unwrap().c;
-                self.tell(What::Rule, c, None, PLAYER, "The balance has tipped: most of the land looks to you.".into());
+                self.tell(What::Rule, c, None, &[PLAYER], "The balance has tipped: most of the land looks to you.".into());
             }
         }
     }
@@ -772,11 +772,9 @@ impl Sim {
                 self.pm(p).remember(day, format!("{n} came under {}.", if realm == PLAYER { "a new lord" } else { &who }));
             }
         }
-        // If either side is the player, they will want to know.
-        let tell_to = if old == PLAYER { PLAYER } else { realm };
-        self.tell(What::Rule, c, Some(by), tell_to, format!("{n} {done} {who}."));
-        if realm == PLAYER && how != Won::Joined {
-            self.tell(What::Rule, c, Some(by), PLAYER, format!("The people of {n} are sullen. They may rise if no captain stays with them."));
+        self.tell(What::Rule, c, Some(by), &[old, realm], format!("{n} {done} {who}."));
+        if how != Won::Joined {
+            self.whisper(What::Rule, c, Some(by), realm, format!("The people of {n} are sullen. They may rise if no captain stays with them."));
         }
         self.buildings_dirty = true;
     }
@@ -912,7 +910,7 @@ impl Sim {
             // A lord without a single village has nobody left to march for.
             if self.holdings(realm) == 0 && !marching && self.host(id).is_some_and(|h| !h.fighting && h.order == Order::Hold) {
                 let (n, lord) = (self.p(cap).full(), REALM_NAMES[realm as usize]);
-                self.tell(What::Rule, pos, Some(cap), PLAYER, format!("{lord} has no village left. {n} has laid down the banner, and the host has gone home."));
+                self.tell(What::Rule, pos, Some(cap), &[1, 2, 3, 4], format!("{lord} has no village left. {n} has laid down the banner, and the host has gone home."));
                 return self.disband(id);
             }
             if self.temper() != Rivals::Contested {
@@ -964,7 +962,7 @@ impl Sim {
         let (foe_id, foe_cap, foe_realm, first) = (foe.id, foe.captain, foe.realm, me.facing.is_none() && foe.facing.is_none());
         let (realm, cap, pos) = (me.realm, me.captain, me.pos);
         let (n, fnm, vn) = (self.p(cap).full(), self.p(foe_cap).full(), self.villages[v].name.clone());
-        let to = if realm == PLAYER || foe_realm == PLAYER { PLAYER } else { realm };
+        let to = &[realm, foe_realm];
         let day = self.day;
         self.host_mut(id).unwrap().facing = Some((foe_id, t));
         if first {
@@ -1022,7 +1020,7 @@ impl Sim {
         let fr = self.host(foe).unwrap().realm;
         let gear: Vec<Make> = self.host(h).unwrap().members.iter().filter_map(|&p| self.gear(p)).collect();
         let with = if gear.is_empty() { String::new() } else { format!(", with {} from the smithy", craft::listed(&gear)) };
-        self.tell(What::Clash, c, Some(lead), if own == PLAYER { own } else { fr }, format!("The people of {name} have taken up arms{with}."));
+        self.tell(What::Clash, c, Some(lead), &[own, fr], format!("The people of {name} have taken up arms{with}."));
     }
 
     fn muster_militia(&mut self, h: u32, v: usize, n: usize) {
@@ -1127,7 +1125,7 @@ impl Sim {
         hm.trail.push_front(at);
         if let Some(l) = loser.and_then(|l| self.host(l)) {
             let (lr, lid, ln) = (l.realm, l.id, self.p(l.captain).full());
-            let to = if lr == PLAYER || realm == PLAYER { PLAYER } else { realm };
+            let to = &[lr, realm];
             self.tell(What::Clash, at, Some(cap), to, format!("{cn} drove off {ln}."));
             let beaten = self.host(lid).unwrap().captain;
             self.learn(cap, Knack::Battle, 0.09);

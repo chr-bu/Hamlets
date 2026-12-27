@@ -274,7 +274,7 @@ impl Sim {
         }
         self.market.stalls[v].seen[g as usize - STAPLES] = true;
         let (c, realm, name) = (self.villages[v].c, self.villages[v].realm, self.villages[v].name.clone());
-        self.tell(What::Work, c, None, realm, format!("The first {} has come to {name}.", g.spec().name));
+        self.tell(What::Work, c, None, &[realm], format!("The first {} has come to {name}.", g.spec().name));
     }
 
     /// Once a day: the village makes what it is known for, and uses a little of everything.
