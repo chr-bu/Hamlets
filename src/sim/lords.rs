@@ -294,8 +294,7 @@ impl Sim {
     /// What it would take to get a village: against pressure, and against force.
     fn price(&self, v: usize, realm: u8) -> (f32, f32) {
         let hosts: f32 = self.foes_near(self.villages[v].c, realm, 60.0).iter().filter_map(|&h| self.host(h)).filter(|h| h.militia.is_none()).map(|h| self.might(h)).sum();
-        let walls = if self.town(v).shut() { 1.3 } else { 1.0 };
-        (self.guard_might(v) + hosts, (self.defenders(v) * 0.9 + hosts) * walls)
+        (self.guard_might(v) + hosts, self.storm(v) + hosts)
     }
 
     fn choose(&self, realm: u8, lord: &Lord, ready: &[u32], nat: &Nature) -> Option<Campaign> {

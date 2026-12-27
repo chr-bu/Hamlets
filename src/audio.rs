@@ -17,6 +17,8 @@ pub struct Mix {
     pub calls: [f32; 5], // how close to a wolf at night, an owl, a gull, a crow, a duck
     pub winter: bool,
     pub bell: u32,
+    pub alarm: bool,      // a bell that goes on ringing
+    pub thud: (u32, f32), // blows of a ram, and how near
     pub stop: bool,
 }
 
@@ -284,6 +286,9 @@ pub struct Synth {
     step: i32,
     phrase: u32,
     bell: u32,
+    thuds: u32,
+    thud: f32,
+    near: f32,
     ring: f32,
     echo: Vec<[f32; 2]>,
     ei: usize,
@@ -313,7 +318,7 @@ mod tests {
 
 impl Synth {
     pub fn new() -> Synth {
-        Synth { r: Rng::new(77), now: Mix::default(), t: 0.0, lp: [0.0; 6], plucks: vec![], chirps: vec![], next_note: 2.0, step: 4, phrase: 0, bell: 0, ring: 9.0, echo: vec![[0.0; 2]; 26000], ei: 0 }
+        Synth { r: Rng::new(77), now: Mix::default(), t: 0.0, lp: [0.0; 6], plucks: vec![], chirps: vec![], next_note: 2.0, step: 4, phrase: 0, bell: 0, thuds: 0, thud: 9.0, near: 0.0, ring: 9.0, echo: vec![[0.0; 2]; 26000], ei: 0 }
     }
     fn pluck(&mut self, f: f32, amp: f32) {
         let n = (RATE / f) as usize;
@@ -408,6 +413,12 @@ impl Synth {
             self.bell = m.bell;
             self.ring = 0.0;
         }
+        if m.alarm && self.ring > 0.75 {
+            self.ring = 0.0;
+        }
+        if self.thuds != m.thud.0 {
+            (self.thuds, self.thud, self.near) = (m.thud.0, 0.0, m.thud.1);
+        }
         for fr in out.chunks_mut(2) {
             self.t += dt as f64;
             let t = self.t as f32;
@@ -467,6 +478,13 @@ impl Synth {
                 let b: f32 = [(1.0, 1.0), (2.0, 0.6), (2.4, 0.4), (3.0, 0.25), (4.5, 0.15)].iter().map(|(h, a)| (self.ring * 392.0 * h * 6.283).sin() * a * (-self.ring * (0.7 + h * 0.5)).exp()).sum();
                 l += b * 0.05 * self.now.effects;
                 r += b * 0.05 * self.now.effects;
+            }
+            if self.thud < 0.8 {
+                self.thud += dt;
+                let k = self.thud;
+                let b = ((58.0 * k + 5.0 * (1.0 - (-k * 26.0).exp())) * 6.283).sin() * (-k * 8.0).exp() + n * 0.35 * (-k * 45.0).exp();
+                l += b * 0.42 * self.near * self.now.effects;
+                r += b * 0.42 * self.near * self.now.effects;
             }
             let e = self.echo[self.ei];
             let k = (self.ei + 9100) % self.echo.len();

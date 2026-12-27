@@ -90,7 +90,7 @@ impl Sim {
 
     pub(super) fn go(&mut self, id: Pid, kind: Kind, to: Vec2, dur: f32, r: u32) {
         if self.p(id).inside {
-            let d = self.buildings[self.p(id).home as usize].door();
+            let d = self.buildings[self.indoors(id) as usize].door();
             let p = self.pm(id);
             p.inside = false;
             p.pos = d;
@@ -144,6 +144,7 @@ impl Sim {
             if p.task.kind == Kind::Limp { sp *= 0.5 }
             if p.task.kind == Kind::Stroll { sp *= 0.6 }
             if p.task.kind == Kind::Spy { sp *= 1.45 }
+            if matches!(p.task.kind, Kind::Shelter | Kind::Ready) || p.task.kind == Kind::Guard && self.craft.alarms.get(p.village as usize).is_some_and(|a| a.is_some()) { sp *= 1.6 }
             if self.wet > 0.5 && !p.afloat { sp *= 1.15 }
             sp *= 1.0 - world.slope(p.pos).min(0.8) * 0.45 + world.wear_at(p.pos) * 0.12;
             let s = sp * DT;
@@ -195,7 +196,7 @@ impl Sim {
             s.pm(id).yaw = d.x.atan2(d.y);
         };
         match k {
-            Kind::Sleep | Kind::Eat | Kind::Rest | Kind::Visit => self.pm(id).inside = true,
+            Kind::Sleep | Kind::Eat | Kind::Rest | Kind::Visit | Kind::Shelter => self.pm(id).inside = true,
             Kind::Chop => {
                 let t = self.world.trees[r as usize].p;
                 face(self, t);
@@ -509,6 +510,9 @@ impl Sim {
         }
         if !self.watch.spies.is_empty() && self.spy(id).is_some() {
             return self.spy_step(id);
+        }
+        if self.heed(id, self.p(id).village as usize) {
+            return;
         }
         let p = self.p(id);
         let v = p.village as usize;
@@ -921,6 +925,10 @@ impl Sim {
         }
         match (p.task.kind, going) {
             (Kind::Spy, _) => self.spying(id),
+            (Kind::Shelter, true) => "Running for shelter.".into(),
+            (Kind::Shelter, _) => "Behind a barred door, listening.".into(),
+            (Kind::Ready, true) => "Running to the green, to stand with the others.".into(),
+            (Kind::Ready, _) => "Standing ready on the green, in case the gate gives way.".into(),
             (Kind::Sleep, true) => "Heading home to bed.".into(),
             (Kind::Sleep, _) => "Asleep.".into(),
             (Kind::Eat, true) => "Going home for a meal.".into(),

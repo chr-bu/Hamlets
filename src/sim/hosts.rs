@@ -41,6 +41,9 @@ pub struct Host {
     /// Beating on a village's gates.
     #[serde(skip)]
     pub siege: bool,
+    /// How many they were when they began on the gates.
+    #[serde(skip)]
+    pub came: Option<usize>,
     /// Where this host came into a village that a rival host is resting in.
     #[serde(skip)]
     pub entry: Option<(usize, Vec2)>,
@@ -142,7 +145,7 @@ impl Sim {
             facing: None,
             siege: false,
             handed: vec![],
-            entry: None,
+            entry: None, came: None,
             bound: None,
             yields: false,
         });
@@ -153,7 +156,7 @@ impl Sim {
 
     fn enlist(&mut self, host: u32, id: Pid) {
         if self.p(id).inside {
-            let d = self.buildings[self.p(id).home as usize].door();
+            let d = self.buildings[self.indoors(id) as usize].door();
             let p = self.pm(id);
             p.pos = d;
             p.prev = d;
@@ -333,6 +336,9 @@ impl Sim {
         h.note.clear();
         h.halted = 0.0;
         (h.bound, h.yields) = (None, false);
+        if !matches!(o, Order::Attack(_)) {
+            h.came = None;
+        }
     }
 
     /// Gates that were shut while a host was on its way: it looks for a way round, or stops.
@@ -514,9 +520,19 @@ impl Sim {
         let back = if h.siege && self.shielded(h) { h.trail.get((h.members.len() + 6).min(h.trail.len().saturating_sub(1))).copied() } else { None };
         let quick = if marching { self.pace(cap) } else { 1.0 };
         moves.push((cap, back.unwrap_or(cp), cy, true));
+        let gate = self.before_gate(h);
+        if let Some((g, out)) = gate {
+            // Behind the rows, or beside the ram if there is nobody to stand behind.
+            let far = self.siege_place(g, out, alarm::RAM + 45).filter(|_| self.shielded(h));
+            let to = far.or(back).unwrap_or(pos);
+            moves[0] = (cap, to, (g.x - to.x).atan2(g.y - to.y), true);
+        }
         for (i, &m) in h.members.iter().enumerate() {
             let (to, face);
-            if marching {
+            if let Some((g, p)) = gate.and_then(|(g, out)| Some((g, self.siege_place(g, out, i)?))) {
+                to = p;
+                face = (g.x - p.x).atan2(g.y - p.y);
+            } else if marching {
                 let k = (3 + (i / 2) * 2).min(h.trail.len().saturating_sub(1));
                 let t = h.trail[k];
                 let ahead = h.trail[k.saturating_sub(2)];
@@ -697,7 +713,9 @@ impl Sim {
     /// What it takes to overawe a village: its people, the weapons on the rack, and the walls.
     pub fn guard_might(&self, v: usize) -> f32 {
         let (n, t) = (self.defenders(v), self.town(v));
-        (n + n.min(t.weapons() as f32) * 0.4) * (1.0 + if t.guard { t.walls() * 0.8 } else { 0.0 })
+        let k = (n + n.min(t.weapons() as f32) * 0.4) * (1.0 + if t.guard { t.walls() * 0.8 } else { 0.0 });
+        // Nobody opens a gate to those who could not have broken it down.
+        if t.shut() { k.max(self.storm(v) * 1.25) } else { k }
     }
 
     fn change_hands(&mut self, v: usize, realm: u8, by: Pid, how: &str) {

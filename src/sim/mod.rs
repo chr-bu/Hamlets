@@ -1,4 +1,5 @@
 //! The living part of the game. Everyone here is a persistent individual.
+pub mod alarm;
 pub mod captain;
 pub mod craft;
 pub mod hosts;
@@ -70,7 +71,7 @@ impl Trait {
 pub enum Kind {
     Idle, Sleep, Eat, Rest, Sow, Tend, Harvest, Haul, Chop, Fish, Boat, Herd, Hunt, Smith, Mill, Build, Mend,
     Trade, TradeHome, Keep, Herbs, Talk, Stroll, Sit, Play, Tale, Visit, Feast, Mourn, March, Fight, Limp, Move,
-    Fetch, Watch, Feed, Angle, Dig, Quarry, Raise, Guard, Spy, // new kinds go last, so that older saves still load
+    Fetch, Watch, Feed, Angle, Dig, Quarry, Raise, Guard, Spy, Shelter, Ready, // new kinds go last, so that older saves still load
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -403,6 +404,7 @@ impl Sim {
         self.tick_lords();
         self.tick_hosts();
         self.tick_craft();
+        self.tick_alarms();
         self.tick_watch();
         if self.day as u32 != before {
             self.new_day();

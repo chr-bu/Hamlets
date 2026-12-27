@@ -484,7 +484,16 @@ fn hear(g: &mut Game, mix: &Mutex<audio::Mix>) {
     // How near the closest one of a kind is, 0 to 1. Calls carry further in the open.
     let call = |sp: Sp, r: f32| s.wild.animals.iter().filter(|a| a.sp == sp && a.act != Act::Den).map(|a| 1.0 - (a.pos - g.cam.at).length() / r).fold(0.0f32, f32::max) * near * k;
     let calls = [call(Sp::Wolf, 330.0) * (1.0 - day), 0.6 * (1.0 - day) * near * k * (1.0 - s.wet) * (1.0 - wet), call(Sp::Gull, 90.0) * day, call(Sp::Crow, 80.0) * day, call(Sp::Duck, 45.0) * day];
+    // The bell goes on for a while where one of ours is in danger. A ram is heard from close by.
+    let run = g.mode == Mode::Play && !g.paused;
+    let alarm = run && (0..s.villages.len()).any(|v| s.villages[v].realm == PLAYER && s.alarm(v).is_some_and(|a| s.ticks < a.since + 200));
+    let ram = s.hosts.iter().filter(|h| h.siege && s.sees_host(h)).map(|h| 1.0 - (h.pos - g.cam.at).length() / 130.0).fold(0.0f32, f32::max) * near;
+    let blow = ((g.decor.time + scene::STROKE * 0.02) / scene::STROKE) as u32;
     let mut m = mix.lock().unwrap();
+    m.alarm = alarm;
+    if ram > 0.0 && run {
+        m.thud = (blow, ram * k);
+    }
     m.wind = k * (0.35 + 0.5 * s.cloud + 0.3 * (1.0 - near));
     m.rain = k * if s.sky == Sky::Snow { 0.0 } else { s.wet };
     m.birds = k * day * near * (0.25 + 0.75 * warm) * (1.0 - s.wet) * if winter { 0.3 } else { 1.0 };

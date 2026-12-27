@@ -947,12 +947,75 @@ mod tests {
     }
 
     #[test]
+    fn the_bell_brings_everybody_in_before_the_first_blow() {
+        [7u32, 11, 23, 42].into_par_iter().for_each(|seed| {
+            let mut s = Sim::new(seed, Rivals::Neighbourly);
+            let v = s.villages.iter().position(|v| v.realm == PLAYER).unwrap();
+            // In the middle of a working day, with people out in the fields.
+            run(&mut s, 60);
+            s.set_guard(v, true);
+            s.finish_wall(v);
+            let h = s.hosts.iter().find(|h| h.realm == 2).map(|h| h.id).unwrap();
+            let (c, near) = (s.villages[v].c, s.villages[v].near[0] as usize);
+            let way = s.world.path(&mut s.search, c, s.villages[near].c, false).unwrap();
+            let at = *way.iter().find(|p| (**p - c).length() > 118.0).unwrap_or(way.last().unwrap());
+            for p in s.host(h).unwrap().members.clone().into_iter().chain([s.host(h).unwrap().captain]) {
+                s.pm(p).pos = at;
+            }
+            let x = s.host_mut(h).unwrap();
+            (x.pos, x.food) = (at, 900.0);
+            // Nobody minds a gentle one.
+            x.posture = Posture::Gentle;
+            s.order(h, Order::Village(v as u16, Deed::WinOver));
+            run(&mut s, 2);
+            assert!(s.alarm(v).is_none());
+            s.host_mut(h).unwrap().posture = Posture::Fierce;
+            run(&mut s, 2);
+            assert!(s.alarm(v).is_some() && told(&s, "The bell is ringing"), "land {seed}");
+            let out = |s: &Sim| {
+                let w = s.town(v).wall.as_ref().unwrap();
+                s.villages[v].folk.iter().filter(|&&p| { let p = s.p(p); !p.inside && p.host.is_none() && !p.afloat && p.carry != Item::Cart && !w.encloses(p.pos) }).count()
+            };
+            let was = out(&s);
+            assert!(until(&mut s, 200, "beating on"), "land {seed}");
+            let up = s.villages[v].folk.iter().filter(|&&p| s.p(p).task.kind == Kind::Guard && s.p(p).task.doing).count();
+            println!("land {seed}: {was} outside when the bell rang, {} at the first blow, {up} on the gate", out(&s));
+            assert!(out(&s) * 4 <= was.max(4) && up >= 5, "land {seed}");
+            // The small are indoors, and within the wall.
+            let w = s.town(v).wall.clone().unwrap();
+            let kids: Vec<_> = s.villages[v].folk.iter().copied().filter(|&p| s.p(p).age(s.day) < 14.0 && s.p(p).host.is_none()).collect();
+            let safe = kids.iter().filter(|&&p| s.p(p).inside && w.encloses(s.p(p).pos)).count();
+            assert!(safe * 10 >= kids.len() * 8, "land {seed}: {safe} of {}", kids.len());
+            // The host is gone: back to work.
+            s.host_mut(h).unwrap().posture = Posture::Gentle;
+            s.order(h, Order::Hold);
+            run(&mut s, 25);
+            assert!(s.alarm(v).is_none() && told(&s, "The danger is over"));
+            assert!(!s.villages[v].folk.iter().any(|&p| matches!(s.p(p).task.kind, Kind::Shelter | Kind::Ready) && s.p(p).task.doing), "land {seed}");
+        });
+    }
+
+    #[test]
+    fn a_host_too_small_for_the_walls_gives_up() {
+        let (mut s, v, h) = walled(Posture::Fierce, 16);
+        assert!(s.storm(v) > 16.0);
+        assert!(until(&mut s, 900, "beating on"));
+        assert!(until(&mut s, 240, "given up the attack"));
+        let left = s.host(h).unwrap();
+        assert!(left.size() >= 5 && !left.siege && s.villages[v].realm == PLAYER);
+        assert!(s.town(v).wall.as_ref().unwrap().gate > 0.0);
+        // They go home, and do not come straight back.
+        run(&mut s, 60);
+        assert!(s.alarm(v).is_none());
+    }
+
+    #[test]
     fn the_fierce_must_break_the_gates_under_fire() {
         let (mut s, v, h) = walled(Posture::Fierce, 30);
         assert!(until(&mut s, 900, "beating on"));
         let was = s.host(h).unwrap().size();
         let mut flew = 0;
-        for _ in 0..60 * 20 {
+        for _ in 0..240 * 20 {
             s.tick();
             flew = flew.max(s.craft.shots.len());
             if told(&s, "given way") {
@@ -1778,6 +1841,9 @@ mod tests {
         s.host_mut(ours).unwrap().pos = s.villages[other].c;
         let h = s.hosts.iter().find(|h| h.realm == 2).map(|h| h.id).unwrap();
         s.host_mut(h).unwrap().food = 900.0;
+        let their = s.p(s.host(h).unwrap().captain).village as usize;
+        let more = ((s.storm(v) * 1.15) as usize).saturating_sub(s.host(h).unwrap().size());
+        s.muster(h, their, more);
         // They set out from the next village.
         let from = s.villages[s.villages[v].near[0] as usize].c + vec2(5.0, 0.0);
         s.host_mut(h).unwrap().pos = from;

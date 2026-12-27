@@ -630,6 +630,9 @@ fn village(ui: &mut egui::Ui, g: &mut Game, v: usize, next: &mut Option<Sel>) {
             *next = Some(Sel::Trade);
         }
     });
+    if s.alarm(v).is_some() {
+        ui.label(RichText::new("The bell has rung. They are getting ready for an attack.").color(Color32::from_rgb(232, 122, 92)));
+    }
     if let Some(w) = &t.wall {
         ui.label(match (w.whole(), w.gate < 1.0) {
             (false, _) => format!("Walls {:.0} % built", w.share() * 100.0),
@@ -1071,6 +1074,7 @@ fn ask(ctx: &egui::Context, g: &mut Game) {
     let own = vil.realm == PLAYER;
     let vn = vil.name.clone();
     let guard = g.sim.guard_might(v).ceil();
+    let storm = if g.sim.town(v).shut() { g.sim.storm(v).ceil() } else { guard };
     let shut = g.sim.town(v).shut();
     let (smith, short) = (Make::suited(posture).spec(), g.sim.town(v).iron < Make::suited(posture).spec().iron);
     let foes: Vec<(u32, String, String)> = g.sim.strangers(v, PLAYER).iter().filter(|f| g.sim.sees_host(f)).map(|f| (f.id, g.sim.p(f.captain).name.clone(), arms(&g.sim, f))).collect();
@@ -1090,7 +1094,7 @@ fn ask(ctx: &egui::Context, g: &mut Game) {
                 b(ui, "Win them over", Deed::WinOver, match posture {
                     Posture::Gentle => "Stay some days, talk and lend a hand until they choose you.".into(),
                     Posture::Firm => format!("Press them to join. Quicker, but they stay wary for long. Your host must be stronger than their {guard:.0}{}.", if shut { ", walls included, or the gates stay shut" } else { "" }),
-                    Posture::Fierce => format!("Take the village by force against a strength of about {guard:.0}. They will be sullen, and may rise when you leave.{}", if shut { " The gates are shut and must be broken down first, under fire from the walls." } else { "" }),
+                    Posture::Fierce => format!("Take the village by force against a strength of about {storm:.0}. They will be sullen, and may rise when you leave.{}", if shut { " The gates are shut and must be broken down first, under fire from the walls. If half your host falls there, the captain gives up." } else { "" }),
                 });
             }
             b(ui, "Ask for followers", Deed::Muster, "More people join if you are less gentle, but the village sours.".into());

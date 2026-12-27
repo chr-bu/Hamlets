@@ -70,7 +70,7 @@ In a fight they stay behind their followers. The other lords' captains learn too
 
 Send a captain to one of your own villages and choose *Put the smithy to work*. A gentle captain gets ploughs (richer harvests), a firm one bows, a fierce one swords. Swords need iron, which comes from villages with a mine and travels with the traders. A host resting in its own village takes what is on the rack, and the Chronicle tells what was taken and how many are armed.
 
-*Put the village on its guard*, on the card of one of your villages, has its people raise a wall with gates. While it is on its guard, a host that comes by force must be stronger than the village, or break down the gates under fire. No host of another lord is let through on the way to somewhere else: it has to go round.
+*Put the village on its guard*, on the card of one of your villages, has its people raise a wall with gates. While it is on its guard, a host that comes by force must be stronger than the village, or break down the gates under fire. The village rings its bell when such a host is on its way, and everybody comes in from the fields. A host that loses half its people before the gate gives up. No host of another lord is let through on the way to somewhere else: it has to go round.
 
 ## Checking changes
 
@@ -94,6 +94,7 @@ Send a captain to one of your own villages and choose *Put the smithy to work*. 
 - `src/sim/lords.rs`: what the other lords want in a contested land, and how they go about it
 - `src/sim/captain.rs`: what captains learn and what it is worth. A new skill is a row in `Knack::spec`
 - `src/sim/market.rs`: what villages make, prices, and where traders go. A new kind of goods is a row in `Good::spec`
+- `src/sim/alarm.rs`: what a village does when it is attacked, and how besiegers draw up
 - `src/sim/watch.rs`: the fog of war and spies
 - `src/sim/voyage.rs`: the retinue, sailing on to a new island, peace and the roll of honour
 - `src/sim/craft.rs`: ploughs, bows and swords, iron mines, missiles, walls and sieges. A new weapon is a row in `Make::spec`, a new missile a row in `Missile::spec`

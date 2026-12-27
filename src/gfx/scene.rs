@@ -76,6 +76,15 @@ pub struct Decor {
     pub blown: f32, // how far the air has moved, m
     pub splashes: Vec<(Vec2, f32)>,
     pub arrows: Vec<(Vec2, Vec2, f32)>,
+    pub doors: std::collections::HashMap<(usize, usize), f32>, // how far gates stand open, 0 to 1
+}
+
+/// A ram strikes once in this many seconds.
+pub const STROKE: f32 = 2.1;
+/// How far the ram is drawn back, in metres: slowly, and then it goes home.
+fn drawn_back(t: f32) -> f32 {
+    let k = (t / STROKE).fract();
+    1.1 * if k < 0.72 { sstep(0.08, 0.72, k) } else { 1.0 - ((k - 0.72) / 0.28).powi(2) }
 }
 
 fn rgb(c: [u8; 3]) -> [u8; 4] {
@@ -485,8 +494,9 @@ pub fn build(s: &Sim, d: &mut Decor, cam: &Camera, size: (u32, u32), dt: f32, x:
             lights.push(((p - focus).length(), [vec4(q.x, p.y + 1.6, q.y, 6.5), vec4(1.5, 0.75, 0.28, 0.0) * night]));
         }
     }
-    for (v, town) in s.villages.iter().zip(&s.craft.towns) {
+    for (vi, (v, town)) in s.villages.iter().zip(&s.craft.towns).enumerate() {
         let Some(wall) = &town.wall else { continue };
+        let doors = &mut d.doors;
         if !sees(ground(v.c), 75.0) || (ground(v.c) - eye).length() > 1300.0 {
             continue;
         }
@@ -495,7 +505,12 @@ pub fn build(s: &Sim, d: &mut Decor, cam: &Camera, size: (u32, u32), dt: f32, x:
         }
         let realm = rgb(REALM_RGB[v.realm as usize]);
         let n = wall.segs.len();
-        let shut = town.shut() && s.ticks < town.siege + 200 && town.siege > 0;
+        let alarm = s.alarm(vi).filter(|_| town.shut());
+        // While the bell rings a gate only opens for those who still come running.
+        let late: Vec<Vec2> = if alarm.is_none() { vec![] } else {
+            v.folk.iter().map(|&p| s.p(p)).filter(|p| !p.inside && p.host.is_none() && p.task.kind != Kind::Guard && !p.path.is_empty()).map(|p| p.pos).collect()
+        };
+        let beaten = alarm.and_then(|a| a.gate).filter(|_| s.ticks < town.siege + 60 && town.siege > 0);
         for (i, g) in wall.segs.iter().enumerate() {
             let before = &wall.segs[(i + n - 1) % n];
             let d = g.dir();
@@ -527,9 +542,13 @@ pub fn build(s: &Sim, d: &mut Decor, cam: &Camera, size: (u32, u32), dt: f32, x:
                 b[M::Gate as usize].push(plain(at, yaw, vec3(1.0, 1.0, len), 41));
                 if wall.gate > 0.0 {
                     let wide = (len * 0.5 - 1.2) / 1.56;
+                    let aim = if alarm.is_none() || (beaten != Some(i) && late.iter().any(|p| (*p - g.mid()).length() < 7.0)) { 1.0f32 } else { 0.0 };
+                    let open = doors.entry((vi, i)).or_insert(aim);
+                    *open += (aim - *open).clamp(-dt * 1.4, dt * 1.4);
+                    let open = *open;
                     for e in [-1.0f32, 1.0] {
                         let q = g.mid() + d * e * (len * 0.5 - 1.2);
-                        let turned = if e < 0.0 { 0.0 } else { std::f32::consts::PI } - e * if shut { 0.0 } else { 1.75 };
+                        let turned = if e < 0.0 { 0.0 } else { std::f32::consts::PI } - e * 1.75 * open;
                         b[M::Leaf as usize].push(plain(vec3(q.x, low, q.y), yaw + turned, vec3(1.0, 1.0, wide), 41));
                     }
                 }
@@ -816,6 +835,21 @@ pub fn build(s: &Sim, d: &mut Decor, cam: &Camera, size: (u32, u32), dt: f32, x:
 
     // ------------------------------------------------ people
     d.walk.resize(s.people.len(), 0.0);
+    // Rams, and those who swing them.
+    let mut crew: Vec<(u32, Vec2)> = vec![];
+    for h in s.hosts.iter().filter(|h| h.siege) {
+        let Some((gate, out)) = s.before_gate(h) else { continue };
+        let six: Vec<u32> = h.members.iter().take(crate::sim::alarm::RAM).copied().collect();
+        if six.iter().filter(|&&m| (s.p(m).pos - gate).length() < 6.0).count() < 2 || !s.sees_host(h) {
+            continue;
+        }
+        let back = out * drawn_back(d.time);
+        crew.extend(six.into_iter().filter(|&m| (s.p(m).pos - gate).length() < 6.0).map(|m| (m, back)));
+        let p = ground(gate + out * 3.45 + back);
+        if sees(p, 4.0) {
+            b[M::Ram as usize].push(plain(p, (-out.x).atan2(-out.y), Vec3::ONE, 41));
+        }
+    }
     let unseen = s.unseen();
     for &id in &s.live {
         let p = s.p(id);
@@ -825,6 +859,8 @@ pub fn build(s: &Sim, d: &mut Decor, cam: &Camera, size: (u32, u32), dt: f32, x:
         let pos = p.prev.lerp(p.pos, x.alpha);
         let v = (p.pos - p.prev).length() / DT;
         d.walk[id as usize] += v * dt * 4.6;
+        let ram = crew.iter().find(|c| c.0 == id).map(|c| c.1);
+        let pos = pos + ram.unwrap_or_default();
         let mut at = vec3(pos.x, s.world.stand(pos), pos.y);
         if p.task.kind == Kind::Guard && p.task.doing && p.host.is_none() {
             // Up on the towers beside the gate.
@@ -856,7 +892,8 @@ pub fn build(s: &Sim, d: &mut Decor, cam: &Camera, size: (u32, u32), dt: f32, x:
             }
         } else {
             match p.task.kind {
-                _ if host.is_some_and(|h| h.siege && h.members.iter().take(6).any(|&m| m == id)) => 8,
+                _ if ram.is_some() => 12,
+                _ if host.is_some_and(|h| h.siege) => 1,
                 Kind::Guard if s.ticks < s.town(p.village as usize).siege + 100 && s.town(p.village as usize).siege > 0 => 14,
                 Kind::Sow | Kind::Tend | Kind::Harvest | Kind::Herbs => 3,
                 Kind::Chop | Kind::Smith | Kind::Build | Kind::Dig | Kind::Quarry | Kind::Raise => 4,
@@ -947,6 +984,7 @@ pub fn build(s: &Sim, d: &mut Decor, cam: &Camera, size: (u32, u32), dt: f32, x:
                     add(M::Helmet, realm);
                 }
                 match s.gear(id) {
+                    _ if ram.is_some() => {}
                     Some(Make::Bows) => add(M::Bow, realm),
                     g => {
                         add(if g == Some(Make::Swords) { M::Sword } else { M::Spear }, realm);
@@ -969,6 +1007,7 @@ pub fn build(s: &Sim, d: &mut Decor, cam: &Camera, size: (u32, u32), dt: f32, x:
             Kind::Sow | Kind::Tend | Kind::Harvest => add(M::Hoe, under),
             Kind::Dig | Kind::Quarry => add(M::Pick, under),
             Kind::Guard => add(if s.town(p.village as usize).has(Make::Bows) > 0 { M::Bow } else { M::Spear }, under),
+            Kind::Ready => add(if id % 3 == 0 { M::Axe } else { M::Spear }, under),
             Kind::Chop => add(M::Axe, under),
             Kind::Fish | Kind::Angle => add(M::Rod, under),
             Kind::Herd => add(M::Crook, under),

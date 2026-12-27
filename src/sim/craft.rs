@@ -95,6 +95,9 @@ impl Seg {
     }
 }
 
+/// How much of a gate one fighter breaks in a second.
+const BATTER: f32 = 0.0005;
+
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Wall {
     pub segs: Vec<Seg>,
@@ -171,6 +174,9 @@ pub struct Craft {
     pub towns: Vec<Town>,
     pub gear: Vec<Option<Make>>, // by person; may be shorter than there are people
     pub shots: Vec<Shot>,
+    /// By village. Found out again after loading.
+    #[serde(skip)]
+    pub alarms: Vec<Option<alarm::Alarm>>,
     /// Something has been built since the ways round were last worked out. Until then somebody may be
     /// shut in a corner between two houses, looking in vain for a way home.
     #[serde(skip)]
@@ -693,18 +699,7 @@ impl Sim {
                 return false;
             }
             let w = self.town(v).wall.as_ref().unwrap();
-            let foe = match h.order {
-                Order::Village(o, d) => o as usize == v && match h.posture {
-                    Posture::Gentle => false,
-                    // They open to a firm host that is plainly the stronger.
-                    Posture::Firm => d != Deed::WinOver || self.pressing(v, h.realm) <= self.guard_might(v),
-                    Posture::Fierce => true,
-                },
-                Order::Go(p) => h.posture != Posture::Gentle && w.encloses(p),
-                Order::Attack(t) => self.host(t).is_some_and(|t| w.encloses(t.pos)),
-                Order::Hold => false,
-            };
-            foe && !w.encloses(h.pos) && w.encloses(h.pos + d)
+            !w.encloses(h.pos) && w.encloses(h.pos + d) && self.hostile(h, v)
         })
     }
 
@@ -731,12 +726,18 @@ impl Sim {
         let t = &mut self.craft.towns[v];
         t.siege = self.ticks;
         let w = t.wall.as_mut().unwrap();
-        w.gate = (w.gate - might * 0.001).max(0.0);
+        w.gate = (w.gate - might * BATTER).max(0.0);
         let broken = w.gate <= 0.0;
         let gate = w.gates().min_by(|&a, &b| (w.segs[a].mid() - pos).length().total_cmp(&(w.segs[b].mid() - pos).length()));
         if first {
             let n = self.p(cap).full();
             self.tell(What::Clash, pos, Some(cap), to, format!("{n}'s host is beating on the gates of {vn}."));
+        }
+        // Nobody goes on until the last one falls.
+        let size = self.host(id).unwrap().size();
+        let came = *self.host_mut(id).unwrap().came.get_or_insert(size);
+        if !broken && size * 2 < came {
+            return self.give_up(id, v);
         }
         if broken {
             self.host_mut(id).unwrap().siege = false;
@@ -746,7 +747,7 @@ impl Sim {
         // The village mans the wall: archers while there are bows on the rack, the others throw stones.
         let day = self.day;
         let up: Vec<Pid> = self.villages[v].folk.iter().copied().filter(|&p| self.p(p).task.kind == Kind::Guard && self.p(p).task.r == gate as u32).collect();
-        let want = 5 + self.villages[v].folk.len() / 15;
+        let want = self.watch_size(v);
         if up.len() < want {
             let more: Vec<Pid> = self.villages[v].folk.iter().copied().filter(|p| {
                 let q = self.p(*p);
@@ -775,6 +776,27 @@ impl Sim {
                 let t = *self.rng.pick(&near);
                 self.loose(p, 5.4, m, t, true);
             }
+        }
+    }
+
+    /// Too many have fallen before the gate: home, to lick their wounds.
+    fn give_up(&mut self, id: u32, v: usize) {
+        let h = self.host(id).unwrap();
+        let (cap, realm, pos) = (h.captain, h.realm, h.pos);
+        let (n, vn) = (self.p(cap).full(), self.villages[v].name.clone());
+        let to = if self.villages[v].realm == PLAYER || realm == PLAYER { PLAYER } else { realm };
+        self.tell(What::Clash, pos, Some(cap), to, format!("{n} has given up the attack on {vn}, with half the host lost before the gate."));
+        let day = self.day;
+        self.pm(cap).remember(day, format!("Was beaten back from the gates of {vn}."));
+        self.pm(cap).mood = (self.p(cap).mood - 10.0).max(5.0);
+        self.host_mut(id).unwrap().siege = false;
+        let near = |s: &Self| (0..s.villages.len()).filter(|&o| s.villages[o].realm == realm && s.world.connected(pos, s.villages[o].c)).min_by(|&a, &b| (s.villages[a].c - pos).length().total_cmp(&(s.villages[b].c - pos).length()));
+        if let Some(o) = near(self) {
+            self.order(id, Order::Village(o as u16, Deed::Visit));
+        }
+        if self.host(id).is_some_and(|h| matches!(h.order, Order::Village(o, _) if o as usize == v) || h.path.is_empty()) {
+            self.order(id, Order::Hold);
+            self.note(id, format!("We could not get into {vn}."));
         }
     }
 

@@ -179,11 +179,28 @@ fn shots(seed: u32) {
                 }
                 if n == "siege" {
                     let (at, id) = (g.sim.villages[v].c, g.sim.hosts.iter().find(|h| h.realm == 2).unwrap().id);
+                    // The Red Thane's own plans are left out of it, and the host starts within sight.
+                    g.sim.rivals = sim::Rivals::Neighbourly;
+                    let from = g.sim.p(g.sim.host(id).unwrap().captain).village as usize;
+                    g.sim.muster(id, from, num("--host", 40.0) as usize - g.sim.host(id).unwrap().size());
+                    let near = g.sim.villages[v].near[0] as usize;
+                    let way = g.sim.world.path(&mut Default::default(), at, g.sim.villages[near].c, false).unwrap();
+                    let p = *way.iter().find(|p| (**p - at).length() > 130.0).unwrap();
+                    let h = g.sim.host_mut(id).unwrap();
+                    (h.pos, h.food) = (p, 500.0);
+                    for m in g.sim.host(id).unwrap().members.clone().into_iter().chain([g.sim.host(id).unwrap().captain]) {
+                        g.sim.pm(m).pos = p;
+                    }
                     g.sim.host_mut(id).unwrap().posture = sim::Posture::Fierce;
                     g.sim.order(id, sim::Order::Village(v as u16, sim::Deed::WinOver));
                     for _ in 0..12_000 {
                         g.sim.tick();
-                        if g.sim.town(v).siege > 0 && g.sim.ticks % 200 == 0 {
+                        // So many seconds after the first blow, or after the bell.
+                        let from = if std::env::args().any(|a| a == "--bell") { g.sim.alarm(v).map_or(0, |a| a.since) } else { g.sim.town(v).siege.min(1) * g.sim.ticks };
+                        if from > 0 {
+                            for _ in 0..num("--wait", 10.0) as usize * 20 {
+                                g.sim.tick();
+                            }
                             break;
                         }
                     }

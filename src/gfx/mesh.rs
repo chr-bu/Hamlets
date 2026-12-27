@@ -62,7 +62,7 @@ models!(
     Grave, Fence, Tent, Bench, Crop, Stook, Rock, Pole,
     OakTiny, BirchTiny, Bush,
     Hind, Boar, Fox, Wolf, Bear, Hare, Hen, Duck, Heron, Eagle, Gull, Fish, Seal, Dolphin, Whale, Arrow,
-    Sword, Pick, Plough, Rack, RackBow, RackSword, Mine, Rubble, Wall, Pier, Tower, Gate, Leaf, Monument, Statue
+    Sword, Pick, Plough, Rack, RackBow, RackSword, Mine, Rubble, Wall, Pier, Tower, Gate, Leaf, Monument, Statue, Ram
 );
 
 #[derive(Default)]
@@ -841,6 +841,15 @@ pub fn build(m: M) -> B {
             }
             for z in [-0.3f32, 0.0, 0.3] {
                 b.bx(vec3(0.42, 4.5, z), vec3(0.16, 0.26, 0.07), [164, 160, 149]);
+            }
+        }
+        M::Ram => {
+            // A trunk with an iron head, along z, and bars to carry it by.
+            b.on(BODY, OWN).tube(vec3(0.0, 0.86, -2.1), vec3(0.0, 0.86, 1.9), 0.21, 0.23, 9, [104, 78, 56], [126, 96, 66]);
+            b.tube(vec3(0.0, 0.86, 1.8), vec3(0.0, 0.86, 2.35), 0.27, 0.15, 9, [66, 66, 70], [96, 96, 102]);
+            b.tube(vec3(0.0, 0.86, -2.0), vec3(0.0, 0.86, -2.14), 0.21, 0.19, 9, [214, 176, 124], [214, 176, 124]);
+            for z in [-1.25f32, 0.0, 1.15] {
+                b.tube(vec3(-0.62, 0.9, z), vec3(0.62, 0.9, z), 0.04, 0.04, 6, WOOD, WOOD);
             }
         }
         M::Leaf => {
