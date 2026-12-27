@@ -324,6 +324,12 @@ fn simulate(seed: u32, years: f32) {
             }
         }
     }
+    // The same land plays out the same way every time on one computer, so a change that should make no
+    // difference to the game leaves this as it was. What has been told is left out.
+    let news = std::mem::take(&mut s.events);
+    let mark = game::encode(&s).unwrap().iter().fold(0xcbf29ce484222325u64, |h, &b| (h ^ b as u64).wrapping_mul(0x100000001b3));
+    s.events = news;
+    println!("fingerprint {mark:016x}");
     for h in &s.hosts {
         let v = s.villages.iter().min_by(|a, b| (a.c - h.pos).length().total_cmp(&(b.c - h.pos).length())).unwrap();
         println!("host {} realm {} size {} food {:.0} {:?} path {} think {:.0} note '{}' near {} ({:.0}) hearts {:?} connected {}", s.p(h.captain).full(), h.realm, h.size(), h.food, h.order, h.path.len(), h.think, h.note, v.name, (v.c - h.pos).length(), v.hearts, s.villages.iter().filter(|v| s.world.connected(h.pos, v.c)).count());
