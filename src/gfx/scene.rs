@@ -510,6 +510,10 @@ pub fn build(s: &Sim, d: &mut Decor, cam: &Camera, size: (u32, u32), dt: f32, x:
         let late: Vec<Vec2> = if alarm.is_none() { vec![] } else {
             v.folk.iter().map(|&p| s.p(p)).filter(|p| !p.inside && p.host.is_none() && p.task.kind != Kind::Guard && !p.path.is_empty()).map(|p| p.pos).collect()
         };
+        // And one that opens to nobody shuts when a stranger comes up to it.
+        let foreign: Vec<Vec2> = if !s.holds_out(vi) { vec![] } else {
+            s.hosts.iter().filter(|h| h.realm != v.realm && h.militia.is_none() && (h.pos - v.c).length() < 90.0 && !wall.encloses(h.pos)).map(|h| h.pos).collect()
+        };
         let beaten = alarm.and_then(|a| a.gate).filter(|_| s.ticks < town.siege + 60 && town.siege > 0);
         for (i, g) in wall.segs.iter().enumerate() {
             let before = &wall.segs[(i + n - 1) % n];
@@ -542,7 +546,7 @@ pub fn build(s: &Sim, d: &mut Decor, cam: &Camera, size: (u32, u32), dt: f32, x:
                 b[M::Gate as usize].push(plain(at, yaw, vec3(1.0, 1.0, len), 41));
                 if wall.gate > 0.0 {
                     let wide = (len * 0.5 - 1.2) / 1.56;
-                    let aim = if alarm.is_none() || (beaten != Some(i) && late.iter().any(|p| (*p - g.mid()).length() < 7.0)) { 1.0f32 } else { 0.0 };
+                    let aim = if alarm.is_none() && !foreign.iter().any(|p| (*p - g.mid()).length() < 16.0) || alarm.is_some() && (beaten != Some(i) && late.iter().any(|p| (*p - g.mid()).length() < 7.0)) { 1.0f32 } else { 0.0 };
                     let open = doors.entry((vi, i)).or_insert(aim);
                     *open += (aim - *open).clamp(-dt * 1.4, dt * 1.4);
                     let open = *open;

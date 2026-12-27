@@ -51,7 +51,7 @@ impl Sim {
         vil.hearts[0] = 60.0;
         let (n, c) = (vil.name.clone(), vil.c);
         let lord = if realm == PLAYER { "you".to_string() } else { REALM_NAMES[realm as usize].replace("The", "the") };
-        (self.craft.towns[v].order, self.craft.towns[v].guard) = (None, false);
+        (self.craft.towns[v].order, self.craft.towns[v].guard) = (None, self.town(v).walled());
         self.tell(What::Rule, c, None, realm, format!("{n} has risen against {lord}, and is free again."));
         self.buildings_dirty = true;
     }

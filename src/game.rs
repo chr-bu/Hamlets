@@ -813,7 +813,7 @@ mod tests {
     }
 
     #[test]
-    fn a_village_on_its_guard_raises_its_own_walls() {
+    fn a_village_raises_its_own_walls() {
         let mut s = Sim::new(7, Rivals::None);
         let v = s.villages.iter().position(|v| v.realm == PLAYER).unwrap();
         s.set_guard(v, true);
@@ -831,15 +831,36 @@ mod tests {
             s.live.iter().any(|&p| s.p(p).task.kind == Kind::Guard)
         }));
         assert!(decode(&encode(&s).unwrap()).unwrap().town(v).shut());
+        // There is no standing down any more, and a save where they had done so puts them back on watch.
+        s.set_guard(v, false);
+        assert!(s.town(v).guard);
+        s.craft.towns[v].guard = false;
+        let mut s = decode(&encode(&s).unwrap()).unwrap();
+        run(&mut s, 1);
+        assert!(s.town(v).guard && s.town(v).shut());
+        // The walls serve whoever holds the village, and those without a lord too.
+        for realm in [2, 0] {
+            s.villages[v].realm = realm;
+            s.villages[v].hearts[realm as usize] = 60.0;
+            assert_eq!((s.town(v).shut(), s.holds_out(v)), (true, realm == 2));
+        }
     }
 
     #[test]
-    fn walls_turn_away_the_firm_and_let_in_the_gentle() {
-        let (mut s, v, h) = walled(Posture::Firm, 12);
-        assert!(s.might(s.host(h).unwrap()) < s.guard_might(v));
-        assert!(until(&mut s, 900, "turned away"));
-        assert!(!s.town(v).wall.as_ref().unwrap().encloses(s.host(h).unwrap().pos));
+    fn walls_turn_away_everybody_but_the_fierce() {
+        // However strong they are, as long as the village stands by its lord.
+        for (posture, size) in [(Posture::Firm, 12), (Posture::Firm, 45), (Posture::Gentle, 14)] {
+            let (mut s, v, h) = walled(posture, size);
+            assert!(s.holds_out(v));
+            assert_eq!(s.might(s.host(h).unwrap()) > s.guard_might(v), size == 45);
+            assert!(until(&mut s, 900, "turned away"), "{posture:?} {size}");
+            assert!(!s.town(v).wall.as_ref().unwrap().encloses(s.host(h).unwrap().pos));
+            assert_eq!(told(&s, "The bell is ringing"), posture == Posture::Firm);
+            assert!(!told(&s, "opens its gates") && !told(&s, "beating on"));
+        }
+        // A sullen one lets the gentle in.
         let (mut s, v, h) = walled(Posture::Gentle, 14);
+        s.villages[v].hearts[PLAYER as usize] = 25.0;
         assert!((0..900).any(|_| {
             run(&mut s, 1);
             s.town(v).wall.as_ref().unwrap().encloses(s.host(h).unwrap().pos)
@@ -903,9 +924,10 @@ mod tests {
                 assert_eq!(march(&mut s, v, h, to), (false, true), "land {seed}, {posture:?}");
                 assert!(!told(&s, "beating on"));
             }
-            // With the gates open, and at home, the way goes straight through.
+            // With the wall unfinished, and at home, the way goes straight through.
             let (mut s, v, h, to) = gates_between(seed, Posture::Firm, true);
-            s.set_guard(v, false);
+            let wall = s.town(v).wall.as_ref().unwrap().segs.len() / 2;
+            s.craft.towns[v].wall.as_mut().unwrap().segs[wall].built = 0.5;
             s.order(h, Order::Go(to));
             assert_eq!(march(&mut s, v, h, to), (true, true), "land {seed}");
             let (mut s, v, h, to) = gates_between(seed, Posture::Firm, true);
@@ -1818,12 +1840,16 @@ mod tests {
         for p in s.villages[v].folk.clone().into_iter().skip(12) {
             s.pm(p).born = s.day - 5.0 * YEAR;
         }
+        s.villages[v].hearts[PLAYER as usize] = 25.0;
         assert!(s.might(s.host(h).unwrap()) > s.guard_might(v));
         assert!((0..900).any(|_| {
             run(&mut s, 1);
             s.host(h).is_some_and(|h| s.town(v).wall.as_ref().unwrap().encloses(h.pos))
         }));
         assert!(!told(&s, "turned away") && !told(&s, "beating on"));
+        // No false alarm: they are told who is let in, once.
+        assert!(!told(&s, "The bell is ringing") && !told(&s, "The danger is over"));
+        assert_eq!(s.events.iter().filter(|e| e.text.contains("opens its gates")).count(), 1);
     }
 
     #[test]
@@ -1855,7 +1881,13 @@ mod tests {
         s.lords[2].plans = vec![lords::Campaign { aim: lords::Aim::Win(v), hosts: vec![h], rally, stage: lords::Stage::March, time: 0.0, quiet: 0.0 }];
         let far = (from - s.villages[v].c).length();
         let on = until(&mut s, 200, "beating on");
-        println!("land {seed}: {on}, {far:.0} m, strength {:.0} against {:.0}, plans {:?}, {}", s.strength(&[h]), s.guard_might(v), s.lords[2].plans.len(), s.host(h).map_or(String::new(), |h| h.describe(&s)));
+        // Nobody thinks the danger over because the gates are down.
+        let broke = until(&mut s, 150, "have given way");
+        if broke && s.host(h).is_some() {
+            run(&mut s, 12);
+            assert!(!told(&s, "The danger is over") || s.villages[v].realm != PLAYER || s.host(h).is_none(), "land {seed}");
+        }
+        println!("land {seed}: {on}, broken {broke}, {far:.0} m, strength {:.0} against {:.0}, plans {:?}, {}", s.strength(&[h]), s.guard_might(v), s.lords[2].plans.len(), s.host(h).map_or(String::new(), |h| h.describe(&s)));
         on
         }).count();
         assert!(sieges >= 3, "{sieges} of 8");

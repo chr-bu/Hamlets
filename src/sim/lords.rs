@@ -115,7 +115,7 @@ impl Sim {
             // Whoever is nearest goes, even if that spoils something else.
             let c = self.villages[v].c;
             let mut near: Vec<(f32, u32)> = self.hosts.iter()
-                .filter(|h| h.realm == realm && h.militia.is_none() && !h.fighting && (h.pos - c).length() < 330.0)
+                .filter(|h| h.realm == realm && h.militia.is_none() && !h.fighting && !(h.yields && h.think > 0.0) && (h.pos - c).length() < 330.0)
                 .filter(|h| !lord.plans.iter().any(|p| p.hosts.contains(&h.id) && match (p.aim, p.stage) {
                     (Aim::Relieve(_), _) | (_, Stage::Strike) => true,
                     // On the road already: only called back from close by.
@@ -229,6 +229,13 @@ impl Sim {
         foes * 10.0 + 100.0 - self.villages[v].hearts[realm as usize] + sullen
     }
 
+    /// Whether a host would only come to a village to back down before a stronger one that rests there.
+    fn outfaced(&self, h: &Host, v: usize) -> bool {
+        let c = self.villages[v].c;
+        let there = |own: bool| -> f32 { self.hosts.iter().filter(|o| o.id != h.id && o.militia.is_none() && (o.realm == h.realm) == own && o.path.is_empty() && (o.pos - c).length() < 24.0).map(|o| self.might(o)).sum() };
+        there(false) >= (there(true) + self.might(h)) * 1.5
+    }
+
     /// Where a host without a task is most use. A sullen village that another host sees to can do
     /// without this one, and nobody leaves a post for one that is hardly worse off.
     fn post(&self, id: u32, own: &[usize]) -> Option<usize> {
@@ -239,7 +246,7 @@ impl Sim {
             let kept = if self.loyalty(v) < loyal::SULLEN { others as f32 * 40.0 } else { 0.0 };
             self.exposed(v, h.realm) - kept + if at(h, v) { 15.0 } else { 0.0 }
         };
-        own.iter().copied().filter(|&v| self.world.connected(h.pos, self.villages[v].c)).max_by(|&a, &b| worth(a).total_cmp(&worth(b)))
+        own.iter().copied().filter(|&v| self.world.connected(h.pos, self.villages[v].c) && !self.outfaced(h, v)).max_by(|&a, &b| worth(a).total_cmp(&worth(b)))
     }
 
     /// Walls for the villages that lie worst, as far as the lord can afford to have people breaking stone.
@@ -286,7 +293,7 @@ impl Sim {
                 _ => racks - far,
             }
         };
-        let best = own.iter().copied().filter(|&v| self.world.connected(pos, self.villages[v].c)).map(|v| (worth(v), v)).max_by(|a, b| a.0.total_cmp(&b.0));
+        let best = own.iter().copied().filter(|&v| self.world.connected(pos, self.villages[v].c) && !self.outfaced(h, v)).map(|v| (worth(v), v)).max_by(|a, b| a.0.total_cmp(&b.0));
         let Some((k, v)) = best else { return false };
         if k == f32::MIN {
             // Nobody left to ask. A small lord makes do with a small host.
@@ -304,7 +311,8 @@ impl Sim {
     /// What it would take to get a village: against pressure, and against force.
     fn price(&self, v: usize, realm: u8) -> (f32, f32) {
         let hosts: f32 = self.foes_near(self.villages[v].c, realm, 60.0).iter().filter_map(|&h| self.host(h)).filter(|h| h.militia.is_none()).map(|h| self.might(h)).sum();
-        (self.guard_might(v) + hosts, self.storm(v) + hosts)
+        // No show of strength opens the gates of a village that stands by its lord.
+        (if self.stands(v) { f32::INFINITY } else { self.guard_might(v) + hosts }, self.storm(v) + hosts)
     }
 
     fn choose(&self, realm: u8, lord: &Lord, ready: &[u32], nat: &Nature) -> Option<Campaign> {
@@ -399,7 +407,8 @@ impl Sim {
 
     /// One second of a campaign. Returns whether it goes on.
     fn tactics(&mut self, realm: u8, c: &mut Campaign, shy: &mut Vec<(usize, u64)>) -> bool {
-        c.hosts.retain(|&h| self.host(h).is_some_and(|h| h.realm == realm));
+        // One that has just backed down needs a while before it is of any use.
+        c.hosts.retain(|&h| self.host(h).is_some_and(|h| h.realm == realm && !(h.yields && h.think > 0.0)));
         c.time += 1.0;
         let v = c.aim.place();
         let (at, holder) = (self.villages[v].c, self.villages[v].realm);

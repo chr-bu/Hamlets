@@ -142,6 +142,7 @@ pub struct Town {
     pub stock: Vec<u16>, // by Make; may be shorter than there are kinds
     pub mine: Option<u32>,
     pub pit: Option<Vec2>,
+    /// A wall is being built, or stands. Whoever has one keeps it manned.
     pub guard: bool,
     pub wall: Option<Wall>,
     pub siege: u64, // tick when somebody last beat on the gates
@@ -164,8 +165,12 @@ impl Town {
     pub fn walls(&self) -> f32 {
         self.wall.as_ref().map_or(0.0, |w| w.share() * (0.3 + 0.7 * w.gate))
     }
+    pub fn walled(&self) -> bool {
+        self.wall.as_ref().is_some_and(|w| w.whole())
+    }
+    /// Gates that can keep somebody out.
     pub fn shut(&self) -> bool {
-        self.guard && self.wall.as_ref().is_some_and(|w| w.gate > 0.0 && w.whole())
+        self.wall.as_ref().is_some_and(|w| w.gate > 0.0 && w.whole())
     }
 }
 
@@ -177,6 +182,9 @@ pub struct Craft {
     /// By village. Found out again after loading.
     #[serde(skip)]
     pub alarms: Vec<Option<alarm::Alarm>>,
+    /// Villages that have just opened their gates to a host, so that it is told only once.
+    #[serde(skip)]
+    pub opened: Vec<bool>,
     /// Something has been built since the ways round were last worked out. Until then somebody may be
     /// shut in a corner between two houses, looking in vain for a way home.
     #[serde(skip)]
@@ -437,8 +445,9 @@ impl Sim {
     }
 
     // ----------------------------------------------------------------- walls
+    /// Begin on a wall, or leave one half built. A finished one is always manned.
     pub fn set_guard(&mut self, v: usize, on: bool) {
-        if self.town(v).guard == on {
+        if self.town(v).guard == on || self.town(v).walled() {
             return;
         }
         self.craft.towns[v].guard = on;
@@ -448,12 +457,7 @@ impl Sim {
             self.craft.towns[v].wall = Some(w);
             self.craft.towns[v].pit = self.stone_site(v);
         }
-        let whole = self.town(v).wall.as_ref().is_some_and(|w| w.whole());
-        self.tell(What::Work, c, None, realm, match (on, whole) {
-            (true, true) => format!("{n} has shut its gates and set a watch."),
-            (true, false) => format!("{n} is on its guard, and has begun to raise walls."),
-            _ => format!("{n} has opened its gates and gone back to its work."),
-        });
+        self.tell(What::Work, c, None, realm, if on { format!("{n} has begun to raise walls.") } else { format!("{n} has stopped work on its walls.") });
     }
 
     fn stone_site(&self, v: usize) -> Option<Vec2> {
@@ -699,7 +703,7 @@ impl Sim {
                 return false;
             }
             let w = self.town(v).wall.as_ref().unwrap();
-            !w.encloses(h.pos) && w.encloses(h.pos + d) && self.hostile(h, v)
+            !w.encloses(h.pos) && w.encloses(h.pos + d) && self.kept_out(h, v)
         })
     }
 
@@ -710,7 +714,7 @@ impl Sim {
         let own = self.villages[v].realm;
         let vn = self.villages[v].name.clone();
         let to = if own == PLAYER || realm == PLAYER { PLAYER } else { realm };
-        if h.posture == Posture::Firm && !matches!(h.order, Order::Attack(_)) {
+        if h.posture != Posture::Fierce && !matches!(h.order, Order::Attack(_)) {
             let h = self.host_mut(id).unwrap();
             h.path.clear();
             h.order = Order::Hold;

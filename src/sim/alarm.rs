@@ -2,7 +2,7 @@
 use super::*;
 
 /// How near they come before somebody sees what they are up to, and how long it takes to believe they are gone.
-const NOTICE: f32 = 120.0;
+pub(super) const NOTICE: f32 = 120.0;
 const CALM: u64 = 160;
 /// Where the besiegers stand: out of reach of stones, though not of arrows.
 pub const RAM: usize = 6;
@@ -28,8 +28,7 @@ impl Sim {
         match h.order {
             Order::Village(o, d) => o as usize == v && match h.posture {
                 Posture::Gentle => false,
-                // They open to a firm host that is plainly the stronger.
-                Posture::Firm => d != Deed::WinOver || self.pressing(v, h.realm) <= self.guard_might(v),
+                Posture::Firm => d != Deed::WinOver || !self.cowed(v, h.realm),
                 Posture::Fierce => true,
             },
             Order::Go(p) => h.posture != Posture::Gentle && inside(p),
@@ -38,12 +37,41 @@ impl Sim {
         }
     }
 
+    /// A village with walls that stands by its lord. It gives in to nobody, not even when the gates are
+    /// broken. Those without a lord make up their own minds.
+    pub(super) fn stands(&self, v: usize) -> bool {
+        self.villages[v].realm != 0 && self.town(v).walled() && self.loyalty(v) >= loyal::SULLEN
+    }
+    /// The same with its gates still whole: whoever wants to get in has to break them.
+    pub fn holds_out(&self, v: usize) -> bool {
+        self.town(v).shut() && self.stands(v)
+    }
+    /// Whether a village would rather open to a firm realm than fight it. Only those with little love
+    /// for their lord do, and only when the hosts on their way are plainly the stronger.
+    pub(super) fn cowed(&self, v: usize, realm: u8) -> bool {
+        !self.stands(v) && self.pressing(v, realm) > self.guard_might(v)
+    }
+    /// Does this host want in where the gates are shut against it?
+    pub(super) fn kept_out(&self, h: &Host, v: usize) -> bool {
+        let here = match h.order {
+            Order::Village(o, _) => o as usize == v,
+            Order::Go(p) => self.town(v).wall.as_ref().is_some_and(|w| w.encloses(p)),
+            _ => false,
+        };
+        self.hostile(h, v) || here && h.realm != self.villages[v].realm && h.militia.is_none() && self.holds_out(v)
+    }
+
     pub(super) fn tick_alarms(&mut self) {
         if self.ticks % 10 != 0 {
             return;
         }
         self.craft.alarms.resize(self.villages.len(), None);
+        self.craft.opened.resize(self.villages.len(), false);
         for v in 0..self.villages.len() {
+            // Also in saves from when a village could be told to stand down.
+            if self.town(v).walled() {
+                self.craft.towns[v].guard = true;
+            }
             if !self.town(v).guard {
                 self.craft.alarms[v] = None;
                 continue;
@@ -54,22 +82,25 @@ impl Sim {
             let was = self.craft.alarms[v];
             let own = self.villages[v].realm;
             let Some((cap, realm, _, gate)) = foe else {
-                if let Some(a) = was.filter(|a| self.ticks > a.last + CALM) {
-                    self.craft.alarms[v] = None;
-                    // Those still on the run can stop running.
-                    for id in self.villages[v].folk.clone() {
-                        let p = self.pm(id);
-                        if matches!(p.task.kind, Kind::Shelter | Kind::Ready) && !p.task.doing {
-                            p.path.clear();
-                            p.task = Task { kind: Kind::Idle, doing: true, t: 1.0, r: 0 };
-                        }
-                    }
-                    if own == PLAYER && a.last > a.since + 200 {
-                        self.tell(What::Clash, c, None, PLAYER, format!("The danger is over, and {} goes back to its work.", self.villages[v].name));
-                    }
+                // Those they would rather not fight are let in, and the bell falls silent.
+                let to_them = |h: &&Host| h.realm != own && h.militia.is_none() && h.posture == Posture::Firm && h.order == Order::Village(v as u16, Deed::WinOver) && (h.pos - c).length() < NOTICE;
+                let w = self.town(v).wall.as_ref();
+                let guest = self.hosts.iter().find(to_them).map(|h| (h.captain, h.realm, w.is_some_and(|w| w.encloses(h.pos))));
+                let Some((cap, realm, inside)) = guest else {
+                    self.craft.opened[v] = false;
+                    self.calm(v, false);
+                    continue;
+                };
+                if !self.craft.opened[v] && !inside && self.town(v).shut() {
+                    let to = if own == PLAYER || realm == PLAYER { PLAYER } else { own };
+                    let why = if own == 0 { "would rather not fight" } else { "has no heart to fight for its lord" };
+                    self.tell(What::Clash, c, None, to, format!("{} {why}, and opens its gates to {}.", self.villages[v].name, self.p(cap).full()));
                 }
+                self.craft.opened[v] = true;
+                self.calm(v, true);
                 continue;
             };
+            self.craft.opened[v] = false;
             self.craft.alarms[v] = Some(Alarm { since: was.map_or(self.ticks, |a| a.since), last: self.ticks, gate });
             if was.is_some() {
                 continue;
@@ -87,6 +118,22 @@ impl Sim {
                 p.carry = Item::None;
                 p.task = Task { kind: Kind::Idle, doing: true, t, r: 0 };
             }
+        }
+    }
+    /// The bell falls silent: at once if the gates are opened, otherwise when nobody has come for a while.
+    fn calm(&mut self, v: usize, opened: bool) {
+        let Some(a) = self.craft.alarms[v].filter(|a| opened || self.ticks > a.last + CALM) else { return };
+        self.craft.alarms[v] = None;
+        // Those still on the run can stop running.
+        for id in self.villages[v].folk.clone() {
+            let p = self.pm(id);
+            if matches!(p.task.kind, Kind::Shelter | Kind::Ready) && !p.task.doing {
+                p.path.clear();
+                p.task = Task { kind: Kind::Idle, doing: true, t: 1.0, r: 0 };
+            }
+        }
+        if !opened && self.villages[v].realm == PLAYER && a.last > a.since + 200 {
+            self.tell(What::Clash, self.villages[v].c, None, PLAYER, format!("The danger is over, and {} goes back to its work.", self.villages[v].name));
         }
     }
     /// The gate that a host is on its way to.

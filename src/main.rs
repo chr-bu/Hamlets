@@ -326,7 +326,7 @@ fn simulate(seed: u32, years: f32) {
     }
     for h in &s.hosts {
         let v = s.villages.iter().min_by(|a, b| (a.c - h.pos).length().total_cmp(&(b.c - h.pos).length())).unwrap();
-        println!("host realm {} size {} food {:.0} {:?} path {} think {:.0} note '{}' near {} ({:.0}) hearts {:?} connected {}", h.realm, h.size(), h.food, h.order, h.path.len(), h.think, h.note, v.name, (v.c - h.pos).length(), v.hearts, s.villages.iter().filter(|v| s.world.connected(h.pos, v.c)).count());
+        println!("host {} realm {} size {} food {:.0} {:?} path {} think {:.0} note '{}' near {} ({:.0}) hearts {:?} connected {}", s.p(h.captain).full(), h.realm, h.size(), h.food, h.order, h.path.len(), h.think, h.note, v.name, (v.c - h.pos).length(), v.hearts, s.villages.iter().filter(|v| s.world.connected(h.pos, v.c)).count());
     }
     let n = |w: sim::What| s.events.iter().filter(|e| e.what == w).count();
     println!("{:.0} ticks/s, worst tick {worst} us; recent events: births {} deaths {} love {} rule {} clash {}", (years * sim::YEAR * sim::DAY / sim::DT) / t.elapsed().as_secs_f32(), n(sim::What::Birth), n(sim::What::Death), n(sim::What::Love), n(sim::What::Rule), n(sim::What::Clash));
@@ -343,13 +343,19 @@ fn simulate(seed: u32, years: f32) {
         iron += t.iron;
         sim::Make::ALL.iter().for_each(|&m| made[m as usize] += t.has(m) as usize);
         if t.guard {
-            println!("{} (realm {}) on its guard, walls {:.0} %, stone {:.0}", s.villages[v].name, s.villages[v].realm, t.wall.as_ref().map_or(0.0, |w| w.share()) * 100.0, t.stone);
+            println!("{} (realm {}) with walls {:.0} %, stone {:.0}", s.villages[v].name, s.villages[v].realm, t.wall.as_ref().map_or(0.0, |w| w.share()) * 100.0, t.stone);
         }
     }
     println!("mines {}, iron {iron:.0}, in stock {made:?} (ploughs, bows, swords), carried {}", s.craft.towns.iter().filter(|t| t.mine.is_some()).count(), s.hosts.iter().map(|h| format!("{}:{}/{}", h.realm, sim::Make::ALL.iter().map(|&m| s.armed(h, m)).sum::<usize>(), h.size())).collect::<Vec<_>>().join(" "));
     println!("turned away {}, sieges {}, gates broken {}", s.events.iter().filter(|e| e.text.contains("turned away")).count(), s.events.iter().filter(|e| e.text.contains("beating on")).count(), s.events.iter().filter(|e| e.text.contains("given way")).count());
     println!("stand-offs {}, backed down {}, attacks {}, driven off {}, laid down {}", told("drawn up their hosts"), told("backed down"), told("lost patience"), told("drove off"), told("laid down the banner"));
     println!("{}", fates.iter().map(|(k, n)| format!("{n} x {k}")).collect::<Vec<_>>().join("  "));
+    // The same thing told over and over is a sign of somebody going round in circles.
+    let mut same: std::collections::HashMap<&str, usize> = Default::default();
+    s.events.iter().for_each(|e| *same.entry(&e.text).or_insert(0) += 1);
+    let mut same: Vec<_> = same.into_iter().filter(|s| s.1 > 3).collect();
+    same.sort_by_key(|s| std::cmp::Reverse(s.1));
+    same.iter().take(5).for_each(|(t, n)| println!("told {n} times: {t}"));
     for e in s.events.iter().filter(|e| e.what == sim::What::Wild).rev().take(24) {
         println!("  {}: {}", s.date(e.day), e.text);
     }
@@ -415,7 +421,7 @@ fn stand_in(s: &mut sim::Sim) {
         let (pos, size, food, might) = (h.pos, h.size(), h.food, s.might(h));
         let near = |l: Vec<usize>| l.into_iter().filter(|&v| s.world.connected(pos, s.villages[v].c)).min_by(|&a, &b| (s.villages[a].c - pos).length().total_cmp(&(s.villages[b].c - pos).length()));
         let home = near(ours.iter().copied().filter(|&v| size >= 15 || s.villages[v].hearts[1] > 60.0).collect());
-        let goal = near((0..s.villages.len()).filter(|v| !ours.contains(v) && !aimed.contains(v)).collect());
+        let goal = near((0..s.villages.len()).filter(|v| !ours.contains(v) && !aimed.contains(v) && (!s.holds_out(*v) || might > s.storm(*v) * 1.3)).collect());
         // Sit with the sullen until they come round.
         let restless = near(ours.iter().copied().filter(|&v| s.villages[v].hearts[1] < loyal::SULLEN && s.holdings(PLAYER) > 1 && !s.hosts.iter().any(|h| h.id != id && h.realm == PLAYER && (h.pos - s.villages[v].c).length() < 24.0)).collect());
         if let Some(v) = restless {
@@ -429,7 +435,7 @@ fn stand_in(s: &mut sim::Sim) {
             (Some(v), _) if food < size as f32 * 2.0 => (Order::Village(v as u16, Deed::Provision), Posture::Firm),
             (_, Some(v)) => {
                 aimed.push(v);
-                (Order::Village(v as u16, Deed::WinOver), if might > s.guard_might(v) { Posture::Firm } else { Posture::Gentle })
+                (Order::Village(v as u16, Deed::WinOver), if s.holds_out(v) { Posture::Fierce } else if might > s.guard_might(v) { Posture::Firm } else { Posture::Gentle })
             }
             _ => continue,
         };

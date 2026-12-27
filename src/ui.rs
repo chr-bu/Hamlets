@@ -637,7 +637,7 @@ fn village(ui: &mut egui::Ui, g: &mut Game, v: usize, next: &mut Option<Sel>) {
         ui.label(match (w.whole(), w.gate < 1.0) {
             (false, _) => format!("Walls {:.0} % built", w.share() * 100.0),
             (_, true) => format!("Walled, with its gates {:.0} % whole", w.gate * 100.0),
-            _ => "Walled all round".into(),
+            _ => "Walled all round, with a watch at the gates".into(),
         });
     }
     let mut stop = false;
@@ -651,13 +651,13 @@ fn village(ui: &mut egui::Ui, g: &mut Game, v: usize, next: &mut Option<Sel>) {
             });
         }
         let (text, tip) = if t.guard {
-            ("Stand down", "The gates open to everybody and the watch goes home. Walls stay where they are.")
+            ("Stop building the wall", "Everybody goes back to other work. What has been built stays, and can be finished later.")
         } else if t.wall.is_some() {
-            ("Put the village on its guard", "The gates shut against hosts that come to force or fight, and a watch is set.")
+            ("Finish the wall", "They go on with the wall round their homes, which leaves fewer hands for other work.")
         } else {
-            ("Put the village on its guard", "They break stone and raise a wall with gates round their homes, which leaves fewer hands for other work. A host that comes to take the village must break the gates first.")
+            ("Build a wall", "They break stone and raise a wall with gates round their homes, which leaves fewer hands for other work. Once it stands they keep watch, and hosts of other lords must break the gates to get in, as long as the village is not sullen.")
         };
-        if ui.button(text).on_hover_text(tip).clicked() {
+        if !t.walled() && ui.button(text).on_hover_text(tip).clicked() {
             guard = Some(!t.guard);
         }
     }
@@ -1075,7 +1075,7 @@ fn ask(ctx: &egui::Context, g: &mut Game) {
     let vn = vil.name.clone();
     let guard = g.sim.guard_might(v).ceil();
     let storm = if g.sim.town(v).shut() { g.sim.storm(v).ceil() } else { guard };
-    let shut = g.sim.town(v).shut();
+    let (shut, holds) = (g.sim.town(v).shut(), !own && g.sim.holds_out(v));
     let (smith, short) = (Make::suited(posture).spec(), g.sim.town(v).iron < Make::suited(posture).spec().iron);
     let foes: Vec<(u32, String, String)> = g.sim.strangers(v, PLAYER).iter().filter(|f| g.sim.sees_host(f)).map(|f| (f.id, g.sim.p(f.captain).name.clone(), arms(&g.sim, f))).collect();
     let ours = arms(&g.sim, h);
@@ -1085,6 +1085,9 @@ fn ask(ctx: &egui::Context, g: &mut Game) {
         frame().show(ui, |ui| {
             ui.set_width(300.0);
             ui.label(RichText::new(format!("Send {name} to {vn}")).size(21.0).color(GOLD));
+            if holds {
+                ui.label(format!("{vn} stands by its lord and has shut its gates. {}", if posture == Posture::Fierce { "They must be broken down." } else { "Only a fierce captain can get in." }));
+            }
             let mut b = |ui: &mut egui::Ui, t: &str, d: Deed, tip: String| {
                 if ui.add_sized([300.0, 30.0], egui::Button::new(t)).on_hover_text(tip).clicked() {
                     pick = Some(d);
@@ -1092,8 +1095,9 @@ fn ask(ctx: &egui::Context, g: &mut Game) {
             };
             if !own {
                 b(ui, "Win them over", Deed::WinOver, match posture {
+                    Posture::Gentle | Posture::Firm if holds => "They will be turned away at the gates.".into(),
                     Posture::Gentle => "Stay some days, talk and lend a hand until they choose you.".into(),
-                    Posture::Firm => format!("Press them to join. Quicker, but they stay wary for long. Your host must be stronger than their {guard:.0}{}.", if shut { ", walls included, or the gates stay shut" } else { "" }),
+                    Posture::Firm => format!("Press them to join. Quicker, but they stay wary for long. Your host must be stronger than their {guard:.0}{}.", if shut { ", walls included. They have little love for their lord, and may open the gates rather than fight" } else { "" }),
                     Posture::Fierce => format!("Take the village by force against a strength of about {storm:.0}. They will be sullen, and may rise when you leave.{}", if shut { " The gates are shut and must be broken down first, under fire from the walls. If half your host falls there, the captain gives up." } else { "" }),
                 });
             }

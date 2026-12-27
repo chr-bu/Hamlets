@@ -704,10 +704,10 @@ impl Sim {
         able * 0.4 * (0.25 + 0.75 * vil.hearts[vil.realm as usize] / 100.0)
     }
 
-    /// Strength of everybody a realm has sent to win this village, there or at its gates.
+    /// Strength of everybody a realm has sent to win this village, there or in sight of it.
     pub fn pressing(&self, v: usize, realm: u8) -> f32 {
         let c = self.villages[v].c;
-        self.hosts.iter().filter(|h| h.realm == realm && h.order == Order::Village(v as u16, Deed::WinOver) && (h.pos - c).length() < 75.0).map(|h| self.might(h)).sum()
+        self.hosts.iter().filter(|h| h.realm == realm && h.order == Order::Village(v as u16, Deed::WinOver) && (h.pos - c).length() < alarm::NOTICE).map(|h| self.might(h)).sum()
     }
 
     /// What it takes to overawe a village: its people, the weapons on the rack, and the walls.
@@ -719,7 +719,7 @@ impl Sim {
     }
 
     fn change_hands(&mut self, v: usize, realm: u8, by: Pid, how: &str) {
-        (self.craft.towns[v].order, self.craft.towns[v].guard) = (None, false);
+        (self.craft.towns[v].order, self.craft.towns[v].guard) = (None, self.town(v).walled());
         let old = self.villages[v].realm;
         let vil = &mut self.villages[v];
         vil.realm = realm;
@@ -794,8 +794,9 @@ impl Sim {
                 return;
             }
             let (guard, might) = (self.guard_might(v), self.pressing(v, realm).max(might));
+            let cowed = might > guard && !self.stands(v);
             let speech = 1.0 + 0.6 * self.knack(cap, Knack::Speech);
-            if posture == Posture::Gentle || (posture == Posture::Firm && might > guard) {
+            if posture == Posture::Gentle || (posture == Posture::Firm && cowed) {
                 self.learn(cap, Knack::Speech, 0.00012);
             }
             let vil = &mut self.villages[v];
@@ -807,13 +808,13 @@ impl Sim {
                     vil.hearts[own] = (vil.hearts[own] - k * 0.45).max(0.0);
                 }
                 Posture::Firm => {
-                    if might > guard {
+                    if cowed {
                         vil.hearts[realm as usize] += speech * loyal::PATIENCE;
                         vil.hearts[own] = (vil.hearts[own] - 1.5 * speech * loyal::PATIENCE).max(0.0);
                     } else {
                         let n = vil.name.clone();
                         self.host_mut(id).unwrap().order = Order::Hold;
-                        self.note(id, format!("{n} laughed at our numbers."));
+                        self.note(id, if might > guard { format!("{n} stands by its lord, and will not be frightened.") } else { format!("{n} laughed at our numbers.") });
                         return;
                     }
                 }
