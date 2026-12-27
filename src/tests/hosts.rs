@@ -5,7 +5,7 @@ use super::*;
 fn a_weaker_visitor_backs_down_from_a_gentle_host() {
     let (mut s, a, b) = meeting(Rivals::Neighbourly, Posture::Gentle, 20, 9);
     run(&mut s, 12);
-    assert_eq!(s.host(a).unwrap().facing.map(|f| f.0), Some(b));
+    assert_eq!(s.host(a).unwrap().facing().map(|f| f.0), Some(b));
     assert!(s.host(a).unwrap().describe(&s).starts_with("Facing"));
     run(&mut s, 15);
     assert!(told(&s, "drawn up") && told(&s, "backed down") && !told(&s, "lost patience"));
@@ -66,7 +66,7 @@ fn passing(ours: usize, theirs: usize, seconds: usize, stop: bool, known: bool) 
         run(&mut s, 1);
         let Some(h) = s.host(a) else { break };
         through |= (h.pos - c).length() < 18.0 && (h.pos - c).dot(across) > 8.0;
-        if (h.pos - to).length() < 3.0 || h.yields {
+        if (h.pos - to).length() < 3.0 || h.state == State::Yielding {
             break;
         }
     }
@@ -110,7 +110,7 @@ fn even_visitors_leave_a_gentle_host_and_fight_a_firm_one() {
 fn a_fierce_captain_attacks_and_a_much_weaker_host_flees_a_firm_one() {
     let (mut s, a, _) = meeting(Rivals::Neighbourly, Posture::Fierce, 12, 11);
     run(&mut s, 6);
-    assert!(told(&s, "lost patience") && s.host(a).unwrap().fighting);
+    assert!(told(&s, "lost patience") && s.host(a).unwrap().fighting());
     let (mut s, _, _) = meeting(Rivals::Neighbourly, Posture::Firm, 20, 9);
     run(&mut s, 7);
     assert!(told(&s, "backed down") && !told(&s, "lost patience"));
@@ -205,7 +205,7 @@ fn a_fierce_attack_resolves() {
     for _ in 0..20 * 60 * 6 {
         s.tick();
     }
-    assert!(s.hosts.iter().all(|h| !h.fighting && h.regular()), "still fighting");
+    assert!(s.hosts.iter().all(|h| !h.fighting() && h.regular()), "still fighting");
     assert!(s.events.iter().any(|e| e.what == What::Clash));
     for e in s.events.iter().filter(|e| matches!(e.what, What::Clash | What::Rule | What::Death)) {
         println!("{}", e.text);

@@ -480,7 +480,7 @@ fn hear(g: &mut Game, mix: &Mutex<audio::Mix>) {
     // The bell goes on for a while where one of ours is in danger. A ram is heard from close by.
     let run = g.mode == Mode::Play && !g.paused;
     let alarm = run && (0..s.villages.len()).any(|v| s.villages[v].realm == g.me && s.alarm(v).is_some_and(|a| s.ticks < a.since + 200));
-    let ram = s.hosts.iter().filter(|h| h.siege && s.sees_host(g.me, h)).map(|h| 1.0 - (h.pos - g.cam.at).length() / 130.0).fold(0.0f32, f32::max) * near;
+    let ram = s.hosts.iter().filter(|h| h.besieging() && s.sees_host(g.me, h)).map(|h| 1.0 - (h.pos - g.cam.at).length() / 130.0).fold(0.0f32, f32::max) * near;
     let blow = ((g.decor.time + scene::STROKE * 0.02) / scene::STROKE) as u32;
     let mut m = mix.lock().unwrap();
     m.alarm = alarm;

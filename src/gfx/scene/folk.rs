@@ -5,7 +5,7 @@ use super::*;
 pub(super) fn rams(pic: &mut View, d: &Decor) -> Vec<(u32, Vec2)> {
     let s = pic.s;
     let mut crew: Vec<(u32, Vec2)> = vec![];
-    for h in s.hosts.iter().filter(|h| h.siege) {
+    for h in s.hosts.iter().filter(|h| h.besieging()) {
         let Some((gate, out)) = s.before_gate(h) else { continue };
         let six: Vec<u32> = h.members.iter().take(crate::sim::alarm::RAM).copied().collect();
         if six.iter().filter(|&&m| (s.p(m).pos - gate).length() < 6.0).count() < 2 || !s.sees_host(pic.x.me, h) {
@@ -177,7 +177,7 @@ pub(super) fn camps(pic: &mut View) {
     let unseen = s.unseen(pic.x.me);
     for h in &s.hosts {
         let p = pic.ground(h.pos);
-        if unseen.contains(&h.id) || !h.path.is_empty() || h.fighting || h.halted < 3.0 || s.villages.iter().any(|v| (v.c - h.pos).length() < 16.0) || !pic.sees(p, 10.0) {
+        if unseen.contains(&h.id) || !h.path.is_empty() || h.fighting() || h.halted < 3.0 || s.villages.iter().any(|v| (v.c - h.pos).length() < 16.0) || !pic.sees(p, 10.0) {
             continue;
         }
         pic.put(M::Bonfire, plain(p, 0.0, Vec3::splat(0.6), 41));
@@ -197,7 +197,7 @@ pub(super) fn camps(pic: &mut View) {
 fn pose(s: &Sim, p: &Person, host: Option<&Host>, walking: bool, at_ram: bool) -> u32 {
     if p.afloat {
         if walking { 11 } else { 6 }
-    } else if p.captain && host.is_some_and(|h| !h.fighting) {
+    } else if p.captain && host.is_some_and(|h| !h.fighting()) {
         13
     } else if walking && p.task.kind != Kind::Feast {
         match p.carry {
@@ -208,7 +208,7 @@ fn pose(s: &Sim, p: &Person, host: Option<&Host>, walking: bool, at_ram: bool) -
     } else {
         match p.task.kind {
             _ if at_ram => 12,
-            _ if host.is_some_and(|h| h.siege) => 1,
+            _ if host.is_some_and(|h| h.besieging()) => 1,
             Kind::Guard if s.ticks < s.town(p.village as usize).siege + 100 && s.town(p.village as usize).siege > 0 => 14,
             Kind::Sow | Kind::Tend | Kind::Harvest | Kind::Herbs => 3,
             Kind::Chop | Kind::Smith | Kind::Build | Kind::Dig | Kind::Quarry | Kind::Raise => 4,
@@ -225,7 +225,7 @@ fn pose(s: &Sim, p: &Person, host: Option<&Host>, walking: bool, at_ram: bool) -
             Kind::Tale if p.task.r == 1 => 9,
             Kind::Tale | Kind::Sit => 5,
             Kind::Trade | Kind::Keep | Kind::Spy => 9,
-            Kind::March if host.is_some_and(|h| h.facing.is_some()) => 1,
+            Kind::March if host.is_some_and(|h| h.facing().is_some()) => 1,
             Kind::March if host.is_some_and(|h| h.path.is_empty()) => if p.id % 3 == 0 { 9 } else { 5 },
             Kind::Play => 7,
             _ => 1,

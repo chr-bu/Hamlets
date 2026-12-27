@@ -28,31 +28,20 @@ pub struct Host {
     pub yaw: f32,
     pub path: Vec<Vec2>,
     pub trail: VecDeque<Vec2>,
-    pub fighting: bool,
+    #[serde(serialize_with = "State::save", deserialize_with = "State::load")]
+    pub state: State,
     pub strength0: usize,
     /// Villagers defending their home; they go back to it afterwards.
     pub militia: Option<u16>,
     pub think: f32,
     pub note: String,
     pub halted: f32,
-    /// A rival host camped in the same village, and for how many seconds they have eyed each other.
-    #[serde(skip)]
-    pub facing: Option<(u32, f32)>,
-    /// Beating on a village's gates.
-    #[serde(skip)]
-    pub siege: bool,
-    /// How many they were when they began on the gates.
-    #[serde(skip)]
-    pub came: Option<usize>,
     /// Where this host came into a village that a rival host is resting in.
     #[serde(skip)]
     pub entry: Option<(usize, Vec2)>,
-    /// What it was doing when that host barred the way, to be taken up again once the way is clear.
+    /// Of no use to its lord until this tick: it has just backed down.
     #[serde(skip)]
-    pub bound: Option<Order>,
-    /// Has backed down, and is let past on the way home.
-    #[serde(skip)]
-    pub yields: bool,
+    pub weary: u64,
     /// Weapons just taken from the rack, and in which village, until the Chronicle has told of them.
     #[serde(skip)]
     pub handed: Vec<(usize, Pid, Make)>,
@@ -92,13 +81,13 @@ impl Host {
         self.regular() && self.path.is_empty() && self.at(c)
     }
     pub(super) fn camped(&self) -> bool {
-        self.path.is_empty() && !self.fighting && self.regular()
+        self.path.is_empty() && !self.fighting() && self.regular()
     }
     pub fn describe(&self, s: &Sim) -> String {
-        if let Some(f) = self.facing.filter(|_| self.camped()).and_then(|f| s.host(f.0)) {
+        if let Some(f) = self.facing().filter(|_| self.camped()).and_then(|f| s.host(f.0)) {
             return format!("Facing {}'s host across the green.", s.p(f.captain).name);
         }
-        if self.siege {
+        if self.besieging() {
             return "Breaking down the gates.".into();
         }
         match self.order {
@@ -170,18 +159,15 @@ impl Sim {
             yaw: 0.0,
             path: vec![],
             trail: VecDeque::from([pos]),
-            fighting: false,
+            state: State::Free,
             strength0: 1,
             militia: None,
             think: 20.0,
             note: String::new(),
             halted: 0.0,
-            facing: None,
-            siege: false,
             handed: vec![],
-            entry: None, came: None,
-            bound: None,
-            yields: false,
+            entry: None,
+            weary: 0,
         });
         self.enlist(id, captain);
         self.host_mut(id).unwrap().members.clear();
@@ -311,130 +297,6 @@ impl Sim {
         }
     }
 
-    pub fn order(&mut self, id: u32, o: Order) {
-        let to = match o {
-            Order::Hold => None,
-            Order::Go(p) => Some(p),
-            Order::Village(v, _) => {
-                let v = &self.villages[v as usize];
-                let from = self.host(id).map_or(v.c, |h| h.pos);
-                Some(v.c + (from - v.c).normalize_or(Vec2::X) * 4.5)
-            }
-            Order::Attack(t) => self.host(t).map(|h| h.pos),
-        };
-        let Some(h) = self.host(id) else { return };
-        let (from, realm) = (h.pos, h.realm);
-        // Round villages where a rival host rests, if there is a way, but not round the one they are bound for.
-        self.search.shun = match to {
-            Some(t) => self.villages.iter().map(|v| v.c).filter(|&c| (c - t).length() > TOWN && self.hosts.iter().any(|o| o.realm != realm && o.camped() && o.at(c))).map(|c| (c, TOWN + 4.0)).collect(),
-            None => vec![],
-        };
-        // And never through a village that has shut its gates.
-        let closed = self.closed_to(realm, from, o);
-        self.search.closed = closed.iter().map(|&v| {
-            let (c, w) = (self.villages[v].c, self.town(v).wall.clone().unwrap());
-            (c, w.segs.iter().map(|s| (s.a - c).length()).fold(0.0, f32::max) + 1.0, w)
-        }).collect();
-        let found = to.map(|t| self.world.path(&mut self.search, from, t, false));
-        self.search.closed.clear();
-        self.search.shun.clear();
-        if found == Some(None) && !closed.is_empty() {
-            // Is it the gates that are in the way?
-            let open = self.world.path(&mut self.search, from, to.unwrap(), false);
-            if let Some(v) = open.and_then(|p| self.leads_through(&p, &closed)) {
-                let note = format!("There is no way round {}, and its gates are shut.", self.villages[v].name);
-                let h = self.host_mut(id).unwrap();
-                h.path.clear();
-                (h.order, h.note, h.halted) = (Order::Hold, note, 0.0);
-                (h.bound, h.yields) = (None, false);
-                return;
-            }
-        }
-        let path = match found {
-            Some(found) => match found {
-                Some(mut p) => {
-                    p.reverse();
-                    p
-                }
-                None => {
-                    self.host_mut(id).unwrap().note = "There is no way through by land.".into();
-                    return;
-                }
-            },
-            None => vec![],
-        };
-        let h = self.host_mut(id).unwrap();
-        h.path = path;
-        h.order = o;
-        h.note.clear();
-        h.halted = 0.0;
-        (h.bound, h.yields) = (None, false);
-        if !matches!(o, Order::Attack(_)) {
-            h.came = None;
-        }
-    }
-
-    /// Gates that were shut while a host was on its way: it looks for a way round, or stops.
-    fn find_way_round(&mut self, id: u32) {
-        let Some(h) = self.host(id).filter(|h| !h.path.is_empty() && !h.fighting) else { return };
-        let (o, realm, cap, pos) = (h.order, h.realm, h.captain, h.pos);
-        let l = self.closed_to(realm, pos, o);
-        if l.is_empty() {
-            return;
-        }
-        let way: Vec<Vec2> = h.path.iter().rev().copied().collect();
-        let Some(v) = self.leads_through(&way, &l) else { return };
-        self.order(id, o);
-        if self.host(id).is_some_and(|h| h.path.is_empty()) {
-            let to = &[self.villages[v].realm, realm];
-            let t = format!("{} can go no further: {} has shut its gates, and there is no way round.", self.p(cap).full(), self.villages[v].name);
-            self.tell(What::Clash, pos, Some(cap), to, t);
-        }
-    }
-
-    /// Nobody marches through a village past a rival host that is resting there. They can come to the
-    /// village itself, and go back the way they came. Returns whether the host has just been stopped.
-    fn barred(&mut self, hi: usize) -> bool {
-        let h = &self.hosts[hi];
-        if h.path.is_empty() || h.fighting || h.yields || h.militia.is_some() {
-            return false;
-        }
-        let pos = h.pos;
-        let Some(v) = self.village_at(pos) else {
-            self.hosts[hi].entry = None;
-            return false;
-        };
-        let c = self.villages[v].c;
-        if !self.hosts.iter().any(|o| o.realm != h.realm && o.camped() && o.at(c)) {
-            self.hosts[hi].entry = None;
-            return false;
-        }
-        let known = h.entry.filter(|e| e.0 == v).map(|e| e.1);
-        let Some(entry) = known.or(Some(pos).filter(|p| (*p - c).length() > TOWN - 4.0)) else { return false };
-        // Where the way ahead leaves the village, if it does.
-        let mut from = pos;
-        let mut exit = None;
-        for &n in h.path.iter().rev() {
-            if (n - c).length() >= TOWN {
-                exit = (1..=16).map(|k| from.lerp(n, k as f32 / 16.0)).find(|p| (*p - c).length() >= TOWN);
-                break;
-            }
-            from = n;
-        }
-        let through = exit.is_some_and(|q| (q - c).normalize_or_zero().dot((entry - c).normalize_or_zero()) < 0.5);
-        // At home they come and go as they please, once they have stopped there.
-        let home = self.villages[v].realm == h.realm;
-        let h = &mut self.hosts[hi];
-        h.entry = Some((v, entry)).filter(|_| !home);
-        if through {
-            h.bound = Some(h.order);
-            h.order = Order::Hold;
-            h.path.clear();
-            h.halted = 0.0;
-        }
-        through
-    }
-
     // ----------------------------------------------------------------- tick
     pub fn tick_hosts(&mut self) {
         let mut i = 0;
@@ -471,11 +333,12 @@ impl Sim {
     fn tick_host(&mut self, id: u32) {
         let Some(hi) = self.hosts.iter().position(|h| h.id == id) else { return };
         self.hosts[hi].halted += DT;
-        self.hosts[hi].siege = false;
         self.barred(hi);
-        let shut = if self.hosts[hi].fighting { None } else { self.gate_ahead(&self.hosts[hi]) };
-        if let Some(v) = shut {
-            self.at_the_gate(id, v);
+        let shut = if self.hosts[hi].fighting() { None } else { self.gate_ahead(&self.hosts[hi]) };
+        match shut {
+            Some(v) => self.at_the_gate(id, v),
+            None if self.hosts[hi].besieging() => self.hosts[hi].state = State::Free,
+            None => {}
         }
         let Some(hi) = self.hosts.iter().position(|h| h.id == id) else { return };
         // Captain moves along the path, dropping a trail for the column.
@@ -491,7 +354,7 @@ impl Sim {
         }
         let slope = self.world.slope(self.hosts[hi].pos).min(0.8);
         let h = &mut self.hosts[hi];
-        if !h.fighting && shut.is_none() {
+        if !h.fighting() && shut.is_none() {
             if let Some(&n) = h.path.last() {
                 let d = n - h.pos;
                 let s = pace * DT * (1.0 - slope * 0.4);
@@ -518,7 +381,7 @@ impl Sim {
             self.learn(lead, Knack::March, walked * 0.00016);
         }
         let Some(hi) = self.hosts.iter().position(|h| h.id == id) else { return };
-        if self.hosts[hi].fighting {
+        if self.hosts[hi].fighting() {
             self.fight(id);
         } else {
             self.keep_ranks(hi);
@@ -538,7 +401,7 @@ impl Sim {
         let town = self.village_at(pos).map(|v| self.villages[v].c);
         let here = |o: &Host| town.is_some_and(|c| o.camped() && o.at(c));
         let before = self.hosts[..hi].iter().filter(|o| here(o)).count();
-        let tense = !marching && self.hosts.iter().any(|o| here(o) && o.facing.is_some());
+        let tense = !marching && self.hosts.iter().any(|o| here(o) && o.facing().is_some());
         let line = town.filter(|_| tense).map(|c| (c, Vec2::from_angle(0.6 + before as f32 * 6.283 / self.hosts.iter().filter(|o| here(o)).count().max(1) as f32)));
         let camp = near_v.filter(|_| before > 0 && !marching).map(|c| {
             let at = |k: usize| c + Vec2::from_angle(0.6 + k as f32 * 0.7) * 11.0;
@@ -551,7 +414,7 @@ impl Sim {
             None => (cp, if marching { yaw } else { -1.57 }),
         };
         // While the others beat on a gate, the captain waits behind them, clear of the stones.
-        let back = if h.siege && self.shielded(h) { h.trail.get((h.members.len() + 6).min(h.trail.len().saturating_sub(1))).copied() } else { None };
+        let back = if h.besieging() && self.shielded(h) { h.trail.get((h.members.len() + 6).min(h.trail.len().saturating_sub(1))).copied() } else { None };
         let quick = if marching { self.pace(cap) } else { 1.0 };
         moves.push((cap, back.unwrap_or(cp), cy, true));
         let gate = self.before_gate(h);
@@ -881,14 +744,14 @@ impl Sim {
                     if (e - pos).length() < 11.0 {
                         for x in [id, t] {
                             let h = self.host_mut(x).unwrap();
-                            if !h.fighting {
-                                h.fighting = true;
+                            if !h.fighting() {
+                                h.state = State::Fighting;
                                 h.strength0 = h.size();
                                 h.path.clear();
                             }
                         }
                         self.host_mut(t).unwrap().order = Order::Attack(id);
-                    } else if (e - pos).length() < 30.0 && !self.host(id).unwrap().fighting && !self.host(id).unwrap().siege {
+                    } else if (e - pos).length() < 30.0 && !self.host(id).unwrap().fighting() && !self.host(id).unwrap().besieging() {
                         self.volley(id, t);
                         if self.host(t).is_some_and(|h| h.order != Order::Attack(id)) {
                             self.volley(t, id);
@@ -896,7 +759,7 @@ impl Sim {
                         if (self.ticks / 20) % 4 == 0 {
                             self.order(id, Order::Attack(t));
                         }
-                    } else if !self.host(id).unwrap().fighting && (self.ticks / 20) % 4 == 0 {
+                    } else if !self.host(id).unwrap().fighting() && (self.ticks / 20) % 4 == 0 {
                         self.order(id, Order::Attack(t));
                     }
                 }
@@ -910,7 +773,7 @@ impl Sim {
         }
         if !self.plays(realm) && militia.is_none() {
             // A lord without a single village has nobody left to march for.
-            if self.holdings(realm) == 0 && !marching && self.host(id).is_some_and(|h| !h.fighting && h.order == Order::Hold) {
+            if self.holdings(realm) == 0 && !marching && self.host(id).is_some_and(|h| !h.fighting() && h.order == Order::Hold) {
                 let (n, lord) = (self.p(cap).full(), REALM_NAMES[realm as usize]);
                 self.tell(What::Rule, pos, Some(cap), &[1, 2, 3, 4], format!("{lord} has no village left. {n} has laid down the banner, and the host has gone home."));
                 return self.disband(id);
@@ -930,18 +793,21 @@ impl Sim {
             let c = self.villages[v].c;
             let there = |h: &&Host| h.realm != me.realm && h.camped() && h.at(c);
             // Keep to the one already faced, if still there.
-            self.hosts.iter().filter(there).max_by_key(|h| (me.facing.is_some_and(|f| f.0 == h.id), h.size()))
+            self.hosts.iter().filter(there).max_by_key(|h| (me.facing().is_some_and(|f| f.0 == h.id), h.size()))
         });
         let (Some(v), Some(foe)) = (v, foe) else {
             let h = self.host_mut(id).unwrap();
-            h.facing = None;
-            // The way is clear again.
-            if let Some(o) = h.bound.take().filter(|_| h.order == Order::Hold && h.path.is_empty() && !h.fighting) {
-                self.order(id, o);
+            if matches!(h.state, State::Facing { .. } | State::Barred(_)) {
+                // The way is clear again.
+                let then = h.state.then().filter(|_| h.order == Order::Hold && h.path.is_empty());
+                h.state = State::Free;
+                if let Some(o) = then {
+                    self.order(id, o);
+                }
             }
             return false;
         };
-        let t = me.facing.filter(|f| f.0 == foe.id).map_or(0.0, |f| f.1) + 1.0;
+        let t = me.facing().filter(|f| f.0 == foe.id).map_or(0.0, |f| f.1) + 1.0;
         // Friends in the same village stand together.
         let c = self.villages[v].c;
         let side = |r: u8| self.hosts.iter().filter(|h| h.realm == r && h.camped() && h.at(c)).map(|h| self.might(h)).sum::<f32>();
@@ -961,14 +827,15 @@ impl Sim {
             self.temper() == Rivals::Contested && stronger && t >= 8.0
         };
         let leave = (weaker && t >= if pressed { 3.0 } else { 20.0 }) || (visitor && !stronger && t >= 40.0) || (visitor && t >= 120.0);
-        let (foe_id, foe_cap, foe_realm, first) = (foe.id, foe.captain, foe.realm, me.facing.is_none() && foe.facing.is_none());
+        let (foe_id, foe_cap, foe_realm, first) = (foe.id, foe.captain, foe.realm, me.facing().is_none() && foe.facing().is_none());
         let (realm, cap, pos) = (me.realm, me.captain, me.pos);
         let (n, fnm, vn) = (self.p(cap).full(), self.p(foe_cap).full(), self.villages[v].name.clone());
         let to = &[realm, foe_realm];
         let day = self.day;
-        self.host_mut(id).unwrap().facing = Some((foe_id, t));
+        let h = self.host_mut(id).unwrap();
+        h.state = State::Facing { foe: foe_id, secs: t, then: h.state.then() };
         if first {
-            let (me, foe) = (self.host(id).unwrap().bound.is_some(), self.host(foe_id).unwrap().bound.is_some());
+            let (me, foe) = (self.host(id).unwrap().state.then().is_some(), self.host(foe_id).unwrap().state.then().is_some());
             let text = match (me, foe) {
                 (true, false) => format!("{fnm} bars the way through {vn} to {n}."),
                 (false, true) => format!("{n} bars the way through {vn} to {fnm}."),
@@ -985,11 +852,12 @@ impl Sim {
             let home = self.nearest_on_foot(pos, |o| o != v && self.villages[o].realm == realm);
             if let Some(o) = home {
                 self.order(id, Order::Village(o as u16, Deed::Visit));
+                let weary = self.ticks + 3_000;
                 let h = self.host_mut(id).unwrap();
                 if !h.path.is_empty() {
-                    h.facing = None;
-                    h.yields = true;
+                    h.state = State::Yielding;
                     h.think = h.think.max(150.0);
+                    h.weary = weary;
                     self.tell(What::Clash, pos, Some(cap), to, format!("{n} has backed down and left {vn} to {fnm}."));
                     self.pm(cap).remember(day, format!("Backed down before {fnm} in {vn}."));
                     self.pm(cap).mood = (self.p(cap).mood - 8.0).max(5.0);
@@ -1041,12 +909,12 @@ impl Sim {
     fn fight(&mut self, id: u32) {
         let h = self.host(id).unwrap();
         let Order::Attack(foe) = h.order else {
-            self.host_mut(id).unwrap().fighting = false;
+            self.host_mut(id).unwrap().state = State::Free;
             return;
         };
         let Some(e) = self.host(foe) else {
             let hm = self.host_mut(id).unwrap();
-            hm.fighting = false;
+            hm.state = State::Free;
             hm.order = Order::Hold;
             return;
         };
@@ -1120,7 +988,7 @@ impl Sim {
             self.pm(m).task.kind = Kind::March;
         }
         let hm = self.host_mut(id).unwrap();
-        hm.fighting = false;
+        hm.state = State::Free;
         hm.order = Order::Hold;
         hm.path.clear();
         hm.trail.clear();
@@ -1147,7 +1015,7 @@ impl Sim {
     fn rival(&mut self, id: u32) {
         let h = self.host_mut(id).unwrap();
         h.think -= 1.0;
-        if h.think > 0.0 || h.fighting || !h.path.is_empty() || !matches!(h.order, Order::Hold) {
+        if h.think > 0.0 || h.fighting() || !h.path.is_empty() || !matches!(h.order, Order::Hold) {
             return;
         }
         h.think = 240.0;
@@ -1157,12 +1025,14 @@ impl Sim {
         self.host_mut(id).unwrap().posture = Posture::Gentle;
         if size < 9 {
             if let Some(v) = home {
-                return self.order(id, Order::Village(v as u16, Deed::Muster));
+                self.order(id, Order::Village(v as u16, Deed::Muster));
+                return;
             }
         }
         if food < size as f32 * 3.0 {
             if let Some(v) = home {
-                return self.order(id, Order::Village(v as u16, Deed::Provision));
+                self.order(id, Order::Village(v as u16, Deed::Provision));
+                return;
             }
         }
         if self.captains(realm) < self.captain_limit(realm).min(3) && self.rng.chance(0.3) {

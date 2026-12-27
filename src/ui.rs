@@ -1567,7 +1567,7 @@ mod tests {
         for _ in 0..100 {
             g.sim.tick();
         }
-        assert!(g.sim.host(foe).is_none_or(|h| h.fighting));
+        assert!(g.sim.host(foe).is_none_or(|h| h.fighting()));
         // The card of a follower offers the same.
         g.sim = Sim::new(7, Rivals::Neighbourly);
         g.active = g.sim.hosts.iter().find(|h| h.realm == PLAYER).map(|h| h.id);

@@ -191,9 +191,8 @@ fn a_host_stops_where_there_is_no_way_round_shut_gates() {
     assert!(x.path.is_empty() && x.order == Order::Hold && x.note.starts_with("There is no way round"), "{}", x.note);
     assert!(told(&s, "can go no further"));
     // Asked again, the answer is the same; and it is still possible to go against the village itself.
-    s.order(h, Order::Go(to));
-    assert!(s.host(h).unwrap().path.is_empty());
-    s.order(h, Order::Village(v as u16, Deed::WinOver));
+    assert!(!s.order(h, Order::Go(to)) && s.host(h).unwrap().path.is_empty());
+    assert!(s.order(h, Order::Village(v as u16, Deed::WinOver)));
     assert!(!s.host(h).unwrap().path.is_empty());
 }
 
@@ -253,7 +252,7 @@ fn a_host_too_small_for_the_walls_gives_up() {
     assert!(until(&mut s, 900, "beating on"));
     assert!(until(&mut s, 240, "given up the attack"));
     let left = s.host(h).unwrap();
-    assert!(left.size() >= 5 && !left.siege && s.villages[v].realm == PLAYER);
+    assert!(left.size() >= 5 && !left.besieging() && s.villages[v].realm == PLAYER);
     assert!(s.town(v).wall.as_ref().unwrap().gate > 0.0);
     // They go home, and do not come straight back.
     run(&mut s, 60);

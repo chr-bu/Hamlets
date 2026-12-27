@@ -82,3 +82,23 @@ fn saves_from_before_captains_learned_still_open() {
     a.skills.insert(5, vec![0.5, 0.25]);
     assert_eq!(decode(&encode(&a).unwrap()).unwrap().skills, a.skills);
 }
+
+#[test]
+fn a_fight_goes_on_after_loading() {
+    let (mut s, a, b) = meeting(Rivals::Contested, Posture::Fierce, 20, 20);
+    assert!((0..60).any(|_| {
+        run(&mut s, 1);
+        s.host(a).is_some_and(|h| h.fighting())
+    }));
+    let mut t = decode(&encode(&s).unwrap()).unwrap();
+    assert!([a, b].iter().all(|&h| t.host(h).unwrap().state == State::Fighting && s.host(h).unwrap().state == State::Fighting));
+    // Whoever only faces a rival when the land is saved does so again at once.
+    let (mut f, a, _) = meeting(Rivals::Contested, Posture::Gentle, 20, 20);
+    run(&mut f, 5);
+    assert!(f.host(a).unwrap().facing().is_some());
+    let mut f = decode(&encode(&f).unwrap()).unwrap();
+    assert!(f.host(a).unwrap().state == State::Free);
+    run(&mut f, 2);
+    run(&mut t, 2);
+    assert!(f.host(a).unwrap().facing().is_some());
+}

@@ -137,7 +137,7 @@ impl Sim {
     /// The gate that a host is on its way to.
     fn gate_towards(&self, v: usize, h: &Host) -> Option<usize> {
         let w = self.town(v).wall.as_ref().filter(|w| w.whole())?;
-        let at = if h.siege { h.pos } else { h.path.iter().rev().copied().find(|&p| w.encloses(p)).unwrap_or(h.pos) };
+        let at = if h.besieging() { h.pos } else { h.path.iter().rev().copied().find(|&p| w.encloses(p)).unwrap_or(h.pos) };
         w.gates().min_by(|&a, &b| (w.segs[a].mid() - at).length().total_cmp(&(w.segs[b].mid() - at).length()))
     }
     /// Not those at sea, away with a cart, or out as spies.
@@ -211,7 +211,7 @@ impl Sim {
 
     /// The gate a host is beating on, and the way out from it.
     pub fn before_gate(&self, h: &Host) -> Option<(Vec2, Vec2)> {
-        if !h.siege {
+        if !h.besieging() {
             return None;
         }
         let v = self.nearest(h.pos, |_| true)?;

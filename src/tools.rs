@@ -90,7 +90,7 @@ pub fn shots(seed: u32) {
             }
             if n == "standoff" {
                 for _ in 0..60_000 {
-                    if g.sim.hosts.iter().any(|h| h.facing.is_some_and(|f| f.1 > 10.0)) {
+                    if g.sim.hosts.iter().any(|h| h.facing().is_some_and(|f| f.1 > 10.0)) {
                         break;
                     }
                     g.sim.tick();
@@ -176,7 +176,7 @@ pub fn shots(seed: u32) {
             } else if n == "captain" {
                 g.active.map_or(game::Sel::None, game::Sel::Host)
             } else if n == "standoff" {
-                g.sim.hosts.iter().find(|h| h.facing.is_some()).map_or(game::Sel::None, |h| game::Sel::Host(h.id))
+                g.sim.hosts.iter().find(|h| h.facing().is_some()).map_or(game::Sel::None, |h| game::Sel::Host(h.id))
             } else if let Some(k) = busy {
                 g.sim.live.iter().find(|&&i| { let t = &g.sim.p(i).task; t.kind == k && t.doing }).map_or(game::Sel::None, |&i| game::Sel::Person(i))
             } else if n == "fish" {
@@ -377,7 +377,7 @@ fn stand_in(s: &mut sim::Sim) {
             s.obey(me, Command::Captain(v as u16, None));
         }
     }
-    let hosts: Vec<u32> = s.banners(me).filter(|h| !h.fighting && h.path.is_empty() && h.order == Order::Hold).map(|h| h.id).collect();
+    let hosts: Vec<u32> = s.banners(me).filter(|h| !h.fighting() && h.path.is_empty() && h.order == Order::Hold).map(|h| h.id).collect();
     let mut aimed: Vec<usize> = s.hosts.iter().filter(|h| h.realm == me).filter_map(|h| match h.order { Order::Village(v, Deed::WinOver) => Some(v as usize), _ => None }).collect();
     for id in hosts {
         let h = s.host(id).unwrap();

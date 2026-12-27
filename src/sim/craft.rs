@@ -669,41 +669,6 @@ impl Sim {
         self.go(id, Kind::Guard, to, time, gate as u32);
     }
 
-    /// Villages of others that have shut their gates, where this order does not lead and this place is not.
-    /// They let nobody through who is only on the way to somewhere else.
-    pub(super) fn closed_to(&self, realm: u8, from: Vec2, o: Order) -> Vec<usize> {
-        (0..self.villages.len()).filter(|&v| {
-            if self.villages[v].realm == realm || !self.town(v).shut() {
-                return false;
-            }
-            let w = self.town(v).wall.as_ref().unwrap();
-            let bound = match o {
-                Order::Village(o, _) => o as usize == v,
-                Order::Go(p) => w.encloses(p),
-                Order::Attack(t) => self.host(t).is_some_and(|t| w.encloses(t.pos)),
-                Order::Hold => true,
-            };
-            !bound && !w.encloses(from)
-        }).collect()
-    }
-    /// The first of these villages that a way leads through.
-    pub(super) fn leads_through(&self, way: &[Vec2], l: &[usize]) -> Option<usize> {
-        way.iter().find_map(|&p| l.iter().copied().find(|&v| (self.villages[v].c - p).length() < 90.0 && self.town(v).wall.as_ref().is_some_and(|w| w.deep(p))))
-    }
-
-    /// The village a host is kept out of, if it has come to a gate that is shut against it.
-    pub(super) fn gate_ahead(&self, h: &Host) -> Option<usize> {
-        let d = (*h.path.last()? - h.pos).normalize_or_zero() * 3.4;
-        (0..self.villages.len()).find(|&v| {
-            let vil = &self.villages[v];
-            if vil.realm == h.realm || (vil.c - h.pos).length() > 75.0 || !self.town(v).shut() {
-                return false;
-            }
-            let w = self.town(v).wall.as_ref().unwrap();
-            !w.encloses(h.pos) && w.encloses(h.pos + d) && self.kept_out(h, v)
-        })
-    }
-
     /// Called every tick that a host stands before a shut gate.
     pub(super) fn at_the_gate(&mut self, id: u32, v: usize) {
         let h = self.host(id).unwrap();
@@ -719,7 +684,10 @@ impl Sim {
             let n = self.p(cap).full();
             return self.tell(What::Clash, pos, Some(cap), to, format!("{n} has been turned away at the gates of {vn}."));
         }
-        self.host_mut(id).unwrap().siege = true;
+        let h = self.host_mut(id).unwrap();
+        if !h.besieging() {
+            h.state = State::Siege { came: h.size() };
+        }
         if (self.ticks + id as u64) % 20 != 0 {
             return;
         }
@@ -735,13 +703,12 @@ impl Sim {
             self.tell(What::Clash, pos, Some(cap), to, format!("{n}'s host is beating on the gates of {vn}."));
         }
         // Nobody goes on until the last one falls.
-        let size = self.host(id).unwrap().size();
-        let came = *self.host_mut(id).unwrap().came.get_or_insert(size);
-        if !broken && size * 2 < came {
+        let h = self.host(id).unwrap();
+        if !broken && matches!(h.state, State::Siege { came } if h.size() * 2 < came) {
             return self.give_up(id, v);
         }
         if broken {
-            self.host_mut(id).unwrap().siege = false;
+            self.host_mut(id).unwrap().state = State::Free;
             return self.tell(What::Clash, pos, Some(cap), to, format!("The gates of {vn} have given way."));
         }
         let Some(gate) = gate else { return };
@@ -790,7 +757,7 @@ impl Sim {
         let day = self.day;
         self.pm(cap).remember(day, format!("Was beaten back from the gates of {vn}."));
         self.pm(cap).mood = (self.p(cap).mood - 10.0).max(5.0);
-        self.host_mut(id).unwrap().siege = false;
+        self.host_mut(id).unwrap().state = State::Free;
         let near = |s: &Self| s.nearest_on_foot(pos, |o| s.villages[o].realm == realm);
         if let Some(o) = near(self) {
             self.order(id, Order::Village(o as u16, Deed::Visit));

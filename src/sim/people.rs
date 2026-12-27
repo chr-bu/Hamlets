@@ -915,9 +915,9 @@ impl Sim {
                 return "Away with a captain. Nobody here knows where.".into();
             }
             let cap = self.p(h.captain).name.clone();
-            return match (p.captain, h.fighting) {
+            return match (p.captain, h.fighting()) {
                 (true, true) => "Leading a skirmish.".into(),
-                (true, _) if !self.overheard(realm, h.id) => if h.siege { "Breaking down the gates." } else if h.path.is_empty() { "Resting with the host." } else { "On the march, but who knows where to." }.into(),
+                (true, _) if !self.overheard(realm, h.id) => if h.besieging() { "Breaking down the gates." } else if h.path.is_empty() { "Resting with the host." } else { "On the march, but who knows where to." }.into(),
                 (true, _) => h.describe(self),
                 (_, true) => format!("Fighting beside {cap}."),
                 _ if h.path.is_empty() => format!("Resting in {cap}'s camp."),

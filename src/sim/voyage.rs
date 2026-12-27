@@ -119,7 +119,7 @@ impl Sim {
         self.lords.clear();
         let played = self.played.clone();
         for h in self.hosts.iter_mut().filter(|h| !played.contains(&h.realm) && h.regular()) {
-            (h.order, h.posture, h.siege) = (Order::Hold, Posture::Gentle, false);
+            (h.order, h.posture, h.state) = (Order::Hold, Posture::Gentle, State::Free);
             h.path.clear();
         }
         let c = self.villages.iter().find(|v| v.realm == self.first()).map_or(vec2(SIZE, SIZE) * 0.5, |v| v.c);

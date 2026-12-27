@@ -222,14 +222,14 @@ impl Sim {
         for i in 0..self.hosts.len() {
             let h = &self.hosts[i];
             let Order::Attack(o) = h.order else { continue };
-            if h.realm != self.first() || h.fighting || self.host(o).is_none_or(|o| self.sees_host(h.realm, o)) {
+            if h.realm != self.first() || h.fighting() || self.host(o).is_none_or(|o| self.sees_host(h.realm, o)) {
                 continue;
             }
             let (id, foe) = (h.id, self.host(o).map(|o| self.p(o.captain).name.clone()).unwrap());
             match self.watch.seen.iter().find(|g| g.host == o).map(|g| g.pos) {
                 Some(p) => self.order(id, Order::Go(p)),
                 None => self.order(id, Order::Hold),
-            }
+            };
             self.note(id, format!("Lost sight of {foe}."));
         }
     }

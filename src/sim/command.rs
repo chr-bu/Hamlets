@@ -31,7 +31,7 @@ impl Sim {
         let own_host = |s: &Self, h: u32| s.host(h).is_some_and(|h| h.realm == realm && h.regular());
         let own_village = |s: &Self, v: u16| s.villages.get(v as usize).is_some_and(|v| v.realm == realm);
         match c {
-            Command::March(h, o) if own_host(self, h) => self.order(h, o),
+            Command::March(h, o) if own_host(self, h) => return if self.order(h, o) { Answer::Done } else { Answer::No },
             Command::Bearing(h, p) if own_host(self, h) => self.host_mut(h).unwrap().posture = p,
             Command::Wall(v, on) if own_village(self, v) => self.set_guard(v as usize, on),
             Command::RestSmith(v) if own_village(self, v) => self.craft.towns[v as usize].order = None,

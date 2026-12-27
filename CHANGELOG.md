@@ -5,7 +5,8 @@ What has changed in each release of Warlords, newest first. The downloads are on
 
 ## Unreleased
 
-Nothing yet.
+### Fixed
+- The bell for weddings and for villages that change hands no longer stays silent when something else happens at the same moment.
 
 ## 0.1.7 (2026-12-27)
 

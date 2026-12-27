@@ -116,7 +116,7 @@ impl Sim {
             // Whoever is nearest goes, even if that spoils something else.
             let c = self.villages[v].c;
             let mut near: Vec<(f32, u32)> = self.banners(realm)
-                .filter(|h| !h.fighting && !(h.yields && h.think > 0.0) && (h.pos - c).length() < 330.0)
+                .filter(|h| !h.fighting() && h.weary <= self.ticks && (h.pos - c).length() < 330.0)
                 .filter(|h| !lord.plans.iter().any(|p| p.hosts.contains(&h.id) && match (p.aim, p.stage) {
                     (Aim::Relieve(_), _) | (_, Stage::Strike) => true,
                     // On the road already: only called back from close by.
@@ -145,7 +145,7 @@ impl Sim {
 
         // Then everybody without a task: some are fit to march, the others see to that first.
         // Nobody walks out of a stand-off on a whim.
-        let idle: Vec<u32> = self.banners(realm).filter(|h| !h.fighting && h.facing.is_none() && !lord.plans.iter().any(|p| p.hosts.contains(&h.id))).map(|h| h.id).collect();
+        let idle: Vec<u32> = self.banners(realm).filter(|h| !h.fighting() && h.facing().is_none() && !lord.plans.iter().any(|p| p.hosts.contains(&h.id))).map(|h| h.id).collect();
         let want = (nat.host as f32 + self.day / YEAR * 5.0).min(28.0) as usize;
         let mut ready = vec![];
         for h in idle {
@@ -209,7 +209,7 @@ impl Sim {
         self.hosts.iter().filter(|h| h.realm != realm && h.regular()).filter(|h| {
             let d = (h.pos - c).length();
             let bound = h.path.first().is_some_and(|e| (*e - c).length() < TOWN);
-            let here = d < 32.0 && (h.siege || h.fighting || h.posture != Posture::Gentle || h.order == Order::Village(v as u16, Deed::WinOver));
+            let here = d < 32.0 && (h.besieging() || h.fighting() || h.posture != Posture::Gentle || h.order == Order::Village(v as u16, Deed::WinOver));
             here || (bound && d < 170.0 && (h.posture != Posture::Gentle || h.order == Order::Village(v as u16, Deed::WinOver)))
         }).map(|h| self.might(h)).sum()
     }
@@ -382,10 +382,11 @@ impl Sim {
 
     // ----------------------------------------------------------------- tactics
     /// Give an order only when it is news, and never to somebody in the middle of a fight.
-    fn send(&mut self, id: u32, o: Order, posture: Posture) {
-        let Some(h) = self.host_mut(id) else { return };
-        if h.fighting {
-            return;
+    /// Returns `false` if there is no way to get there.
+    fn send(&mut self, id: u32, o: Order, posture: Posture) -> bool {
+        let Some(h) = self.host_mut(id) else { return true };
+        if h.fighting() {
+            return true;
         }
         h.posture = posture;
         let there = match o {
@@ -397,38 +398,39 @@ impl Sim {
         };
         let h = self.host(id).unwrap();
         // One whose way is barred takes the order up again by itself.
-        if !there && h.order != o && h.bound != Some(o) {
-            self.order(id, o);
-        }
+        there || h.order == o || h.state.then() == Some(o) || self.order(id, o)
     }
 
     /// One second of a campaign. Returns whether it goes on.
     fn tactics(&mut self, realm: u8, c: &mut Campaign, shy: &mut Vec<(usize, u64)>) -> bool {
+        let on = self.manoeuvre(realm, c, shy);
+        if on == Some(false) {
+            // Somebody cannot get there, so this is not worth another thought for a while.
+            shy.push((c.aim.place(), self.ticks + 12_000));
+        }
+        on == Some(true)
+    }
+    /// The same: `None` when it is over, `Some(false)` when the way is barred.
+    fn manoeuvre(&mut self, realm: u8, c: &mut Campaign, shy: &mut Vec<(usize, u64)>) -> Option<bool> {
         // One that has just backed down needs a while before it is of any use.
-        c.hosts.retain(|&h| self.host(h).is_some_and(|h| h.realm == realm && !(h.yields && h.think > 0.0)));
+        c.hosts.retain(|&h| self.host(h).is_some_and(|h| h.realm == realm && h.weary <= self.ticks));
         c.time += 1.0;
         let v = c.aim.place();
         let (at, holder) = (self.villages[v].c, self.villages[v].realm);
         if c.hosts.is_empty() || c.time > 1_600.0 || (holder == realm) != matches!(c.aim, Aim::Relieve(_)) {
-            return false;
-        }
-        if c.hosts.iter().any(|&h| self.host(h).unwrap().note.starts_with("There is no way")) {
-            shy.push((v, self.ticks + 12_000));
-            return false;
+            return None;
         }
         let here = |s: &Self, h: u32, p: Vec2, r: f32| (s.host(h).unwrap().pos - p).length() < r;
         if c.stage == Stage::Gather {
             let rally = self.villages[c.rally].c;
             if self.villages[c.rally].realm != realm {
-                return false;
+                return None;
             }
-            for &h in &c.hosts {
-                self.send(h, Order::Village(c.rally as u16, Deed::Visit), Posture::Gentle);
-            }
+            let way = self.send_all(&c.hosts, Order::Village(c.rally as u16, Deed::Visit), Posture::Gentle);
             if c.hosts.iter().all(|&h| here(self, h, rally, TOWN)) || c.time > 130.0 {
                 (c.stage, c.time) = (Stage::March, 0.0);
             }
-            return true;
+            return Some(way);
         }
 
         let ours = self.strength(&c.hosts);
@@ -439,21 +441,21 @@ impl Sim {
         if let Aim::Relieve(_) = c.aim {
             c.quiet = if self.menace(v) > 0.0 { 0.0 } else { c.quiet + 1.0 };
             if c.quiet > 12.0 {
-                return false;
+                return None;
             }
-            self.close_in(c, &foes, v, 0.85, Posture::Firm);
-            return true;
+            return Some(self.close_in(c, &foes, v, 0.85, Posture::Firm));
         }
 
         if self.season() == Season::Winter && c.stage != Stage::Strike {
-            return false;
+            return None;
         }
         // Second thoughts, on the road or in sight of the place.
         let (press, force) = self.price(v, realm);
-        let fighting = c.hosts.iter().any(|&h| self.host(h).unwrap().fighting);
+        let fighting = c.hosts.iter().any(|&h| self.host(h).unwrap().fighting());
         let courting = holder == 0 && ours < press;
         if !fighting && !courting && c.time as u32 % 8 == 0 && ours < press.min(force) * 0.8 {
-            return self.call_off(realm, c, shy);
+            self.call_off(realm, c, shy);
+            return None;
         }
         if c.stage == Stage::March && !arrived.is_empty() {
             (c.stage, c.time) = (Stage::Strike, 0.0);
@@ -461,22 +463,24 @@ impl Sim {
         let militia = foes.iter().any(|&f| self.host(f).is_some_and(|h| h.militia.is_some()));
         if !foes.is_empty() && !arrived.is_empty() && (militia || self.strength(&arrived) >= theirs * 0.95) {
             // One enemy at a time, everybody together.
-            self.close_in(c, &foes, v, 0.0, if militia { Posture::Fierce } else { Posture::Firm });
-            return true;
+            return Some(self.close_in(c, &foes, v, 0.0, if militia { Posture::Fierce } else { Posture::Firm }));
         }
         if !fighting && theirs > ours * 1.3 {
-            return self.call_off(realm, c, shy);
+            self.call_off(realm, c, shy);
+            return None;
         }
         // Pressure is cheaper than blood; force is for those who will not be impressed.
         let posture = if courting { Posture::Gentle } else if ours > press { Posture::Firm } else { Posture::Fierce };
-        for &h in &c.hosts {
-            self.send(h, Order::Village(v as u16, Deed::WinOver), posture);
-        }
-        true
+        Some(self.send_all(&c.hosts, Order::Village(v as u16, Deed::WinOver), posture))
+    }
+
+    /// Returns `false` if one of them has no way to get there.
+    fn send_all(&mut self, hosts: &[u32], o: Order, posture: Posture) -> bool {
+        hosts.iter().fold(true, |way, &h| self.send(h, o, posture) && way)
     }
 
     /// All hosts of a campaign fall on the weakest enemy in sight, if together they are strong enough.
-    fn close_in(&mut self, c: &Campaign, foes: &[u32], v: usize, need: f32, posture: Posture) {
+    fn close_in(&mut self, c: &Campaign, foes: &[u32], v: usize, need: f32, posture: Posture) -> bool {
         let near: Vec<u32> = c.hosts.iter().copied().filter(|&h| self.host(h).is_some_and(|h| (h.pos - self.villages[v].c).length() < SIGHT)).collect();
         let mark = foes.iter().copied().filter(|&f| self.host(f).is_some_and(|f| self.world.connected(f.pos, self.villages[v].c))).min_by(|&a, &b| {
             // Finish what has been started before turning to the next.
@@ -484,25 +488,24 @@ impl Sim {
             k(a).total_cmp(&k(b))
         });
         let go = self.strength(&near) >= self.strength(foes) * need;
+        let mut way = true;
         for &h in &c.hosts {
-            match mark.filter(|_| go && near.contains(&h)) {
+            way &= match mark.filter(|_| go && near.contains(&h)) {
                 Some(m) => self.send(h, Order::Attack(m), posture),
                 None => self.send(h, Order::Village(v as u16, Deed::Visit), Posture::Gentle),
-            }
+            };
         }
+        way
     }
 
-    fn call_off(&mut self, realm: u8, c: &Campaign, shy: &mut Vec<(usize, u64)>) -> bool {
+    fn call_off(&mut self, realm: u8, c: &Campaign, shy: &mut Vec<(usize, u64)>) {
         let v = c.aim.place();
         shy.push((v, self.ticks + 6_000));
-        for &h in &c.hosts {
-            self.send(h, Order::Village(c.rally as u16, Deed::Visit), Posture::Gentle);
-        }
+        self.send_all(&c.hosts, Order::Village(c.rally as u16, Deed::Visit), Posture::Gentle);
         let to = self.villages[v].realm;
         if to > 0 && to != realm {
             let (n, at) = (self.villages[v].name.clone(), self.villages[v].c);
             self.whisper(What::Clash, at, None, to, format!("{} has thought better of marching on {n}.", REALM_NAMES[realm as usize]));
         }
-        false
     }
 }

@@ -79,6 +79,8 @@ Send a captain to one of your own villages and choose *Put the smithy to work*. 
     target/release/warlords --simulate --stand-in --seed 7 --years 2
     target/release/warlords --seed 7 --shots "2.86,-1,30,0.4,0,play,feast.png"
 
+`--simulate` ends with a fingerprint of the land. On one computer it only changes when the rules do.
+
 `--stand-in` plays your side as a sensible person might, to see how hard the other lords are to beat.
 
 `--atlas lands.png --seed 1` draws 24 lands on one sheet. Add `--bench` to time each picture. `--shots` renders without a window: day, village (-1 is yours), distance, yaw, tilt, interface, file.
@@ -89,16 +91,22 @@ Send a captain to one of your own villages and choose *Put the smithy to work*. 
 - `src/world.rs`: terrain, erosion, rivers, trees, walking and pathfinding
 - `src/sim/people.rs`: what each person does from moment to moment
 - `src/sim/life.rs`: friendship, marriage, birth, death, moving house
-- `src/sim/hosts.rs`: captains, winning villages, stand-offs, skirmishes, rival lords
+- `src/sim/command.rs`: everything a player can ask for
+- `src/sim/hosts.rs`: captains, winning villages, stand-offs, skirmishes, neighbourly lords
+- `src/sim/march.rs`: what a host is busy with, which way it takes and what bars it
 - `src/sim/loyal.rs`: how loyal villages are, how fast hearts are won, and risings
 - `src/sim/lords.rs`: what the other lords want in a contested land, and how they go about it
 - `src/sim/captain.rs`: what captains learn and what it is worth. A new skill is a row in `Knack::spec`
 - `src/sim/market.rs`: what villages make, prices, and where traders go. A new kind of goods is a row in `Good::spec`
 - `src/sim/alarm.rs`: what a village does when it is attacked, and how besiegers draw up
 - `src/sim/watch.rs`: the fog of war and spies
+- `src/sim/news.rs`: what there is to tell, and who has heard of it
 - `src/sim/voyage.rs`: the retinue, sailing on to a new island, peace and the roll of honour
 - `src/sim/craft.rs`: ploughs, bows and swords, iron mines, missiles, walls and sieges. A new weapon is a row in `Make::spec`, a new missile a row in `Missile::spec`
-- `src/gfx/`: models, shaders and the renderer
+- `src/gfx/`: models, shaders and the renderer. `src/gfx/scene/` finds what is in the picture: light, land, animals, people
 - `src/ui.rs`, `src/app.rs`, `src/game.rs`, `src/audio.rs`: interface, window, play, sound
+- `src/save.rs`: how a land is written down, and how older ones are read
+- `src/tools.rs`: `--simulate`, `--atlas` and `--shots`
+- `src/tests/`: tests that play whole lands
 
 The Alegreya typeface is under the SIL Open Font License (`assets/fonts/OFL.txt`).

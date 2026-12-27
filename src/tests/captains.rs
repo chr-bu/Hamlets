@@ -50,7 +50,7 @@ fn captains_keep_out_of_reach_in_a_fight() {
         for _ in 0..120 * 20 {
             s.tick();
             let (Some(h), Some(e)) = (s.host(a), s.host(b)) else { break };
-            if !h.fighting || s.ticks % 20 != 0 || h.members.len() < 3 || e.members.len() < 3 {
+            if !h.fighting() || s.ticks % 20 != 0 || h.members.len() < 3 || e.members.len() < 3 {
                 continue;
             }
             for (h, e) in [(h, e), (e, h)] {

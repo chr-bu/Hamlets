@@ -167,7 +167,7 @@ impl Sim {
     }
     fn unsafe_to_visit(&self, v: usize) -> bool {
         let c = self.villages[v].c;
-        self.hosts.iter().any(|h| h.militia == Some(v as u16) || ((h.siege || h.fighting) && (h.pos - c).length() < 60.0))
+        self.hosts.iter().any(|h| h.militia == Some(v as u16) || ((h.besieging() || h.fighting()) && (h.pos - c).length() < 60.0))
     }
 
     /// A trader loads the cart for wherever it pays best, more or less. Returns the village they are off to.
