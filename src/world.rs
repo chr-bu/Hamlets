@@ -171,6 +171,10 @@ impl World {
         let dz = self.h(p + vec2(0.0, e)) - self.h(p - vec2(0.0, e));
         (dx * dx + dz * dz).sqrt() / (2.0 * e)
     }
+    /// The top of the ground, or of the water on it.
+    pub fn surface(&self, p: Vec2) -> f32 {
+        self.h(p).max(self.river_at(p)).max(0.0)
+    }
     pub fn river_at(&self, p: Vec2) -> f32 {
         self.river[Self::cell(p)]
     }
