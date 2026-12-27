@@ -55,7 +55,7 @@ pub struct Lord {
     /// The realm this lord fears most.
     pub foe: u8,
     /// No new campaigns before this tick.
-    rest: u64,
+    pub rest: u64,
     /// Villages that were too much for them, and until when to leave them be.
     shy: Vec<(usize, u64)>,
 }
@@ -169,9 +169,7 @@ impl Sim {
         }
         // With nothing better to do, stand where trouble is most likely.
         for h in ready {
-            let from = self.host(h).unwrap().pos;
-            let post = own.iter().copied().filter(|&v| self.world.connected(from, self.villages[v].c)).max_by(|&a, &b| self.exposed(a, realm).total_cmp(&self.exposed(b, realm)));
-            if let Some(v) = post {
+            if let Some(v) = self.post(h, &own) {
                 self.send(h, Order::Village(v as u16, Deed::Visit), Posture::Gentle);
             }
         }
@@ -228,8 +226,20 @@ impl Sim {
         let c = self.villages[v].c;
         let foes = self.villages.iter().filter(|o| o.realm != realm && o.realm != 0 && (o.c - c).length() < 300.0).count() as f32;
         let sullen = if self.loyalty(v) < loyal::SULLEN && realm == self.villages[v].realm { 60.0 } else { 0.0 };
-        let kept = if sullen > 0.0 && self.keeper_host(v).is_some() { 40.0 } else { 0.0 };
-        foes * 10.0 + 100.0 - self.villages[v].hearts[realm as usize] + sullen - kept
+        foes * 10.0 + 100.0 - self.villages[v].hearts[realm as usize] + sullen
+    }
+
+    /// Where a host without a task is most use. A sullen village that another host sees to can do
+    /// without this one, and nobody leaves a post for one that is hardly worse off.
+    fn post(&self, id: u32, own: &[usize]) -> Option<usize> {
+        let h = self.host(id)?;
+        let at = |h: &Host, v: usize| if h.path.is_empty() { (h.pos - self.villages[v].c).length() < 24.0 } else { matches!(h.order, Order::Village(o, _) if o as usize == v) };
+        let worth = |v: usize| {
+            let others = self.hosts.iter().filter(|o| o.id != id && o.realm == h.realm && o.militia.is_none() && at(o, v)).count();
+            let kept = if self.loyalty(v) < loyal::SULLEN { others as f32 * 40.0 } else { 0.0 };
+            self.exposed(v, h.realm) - kept + if at(h, v) { 15.0 } else { 0.0 }
+        };
+        own.iter().copied().filter(|&v| self.world.connected(h.pos, self.villages[v].c)).max_by(|&a, &b| worth(a).total_cmp(&worth(b)))
     }
 
     /// Walls for the villages that lie worst, as far as the lord can afford to have people breaking stone.

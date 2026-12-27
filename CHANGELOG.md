@@ -5,7 +5,8 @@ What has changed in each release of Warlords, newest first. The downloads are on
 
 ## Unreleased
 
-Nothing yet.
+### Fixed
+- Hosts of the other lords no longer turn back and forth between two sullen villages. Each village gets a host of its own when there are enough, and they stay there.
 
 ## 0.1.6 (2026-12-27)
 

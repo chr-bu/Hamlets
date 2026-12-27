@@ -1919,4 +1919,46 @@ mod tests {
             println!("{}", e.text);
         }
     }
+
+    #[test]
+    fn hosts_without_a_task_stay_at_their_posts() {
+        // Two sullen villages, and as many hosts: one for each, and no running to and fro.
+        [7u32, 11, 23, 42].into_par_iter().for_each(|seed| {
+            let mut s = Sim::new(seed, Rivals::Contested);
+            let a = s.villages.iter().position(|v| v.realm == 4).unwrap();
+            let b = (0..s.villages.len()).filter(|&v| s.villages[v].realm == 0 && s.world.connected(s.villages[v].c, s.villages[a].c)).min_by(|&x, &y| (s.villages[x].c - s.villages[a].c).length().total_cmp(&(s.villages[y].c - s.villages[a].c).length())).unwrap();
+            s.villages[b].realm = 4;
+            // Nobody else about, and no campaigns.
+            for h in s.hosts.iter().filter(|h| h.realm != 4 && h.realm != PLAYER).map(|h| h.id).collect::<Vec<_>>() {
+                s.disband(h);
+            }
+            s.raise_captain(a, 4).unwrap();
+            for h in s.hosts.iter().filter(|h| h.realm == 4).map(|h| h.id).collect::<Vec<_>>() {
+                let more = 22usize.saturating_sub(s.host(h).unwrap().size());
+                s.muster(h, a, more);
+            }
+            s.lords.resize(REALMS, Default::default());
+            let mut turns = 0;
+            let mut last: Vec<(u32, Order)> = vec![];
+            for second in 0..240 {
+                s.lords[4].rest = s.ticks + 9_000;
+                for v in [a, b] {
+                    s.villages[v].hearts = [0.0; REALMS];
+                    s.villages[v].hearts[4] = 20.0;
+                }
+                for h in s.hosts.iter_mut().filter(|h| h.realm == 4) {
+                    h.food = 200.0;
+                }
+                run(&mut s, 1);
+                let now: Vec<_> = s.hosts.iter().filter(|h| h.realm == 4 && h.militia.is_none()).map(|h| (h.id, h.order)).collect();
+                if second > 120 {
+                    turns += now.iter().filter(|n| matches!(n.1, Order::Village(..)) && !last.contains(n)).count();
+                }
+                last = now;
+            }
+            let there = |v: usize| s.hosts.iter().filter(|h| h.realm == 4 && h.path.is_empty() && (h.pos - s.villages[v].c).length() < 24.0).count();
+            println!("land {seed}: {turns} turns, {} hosts, {} and {} at their posts", last.len(), there(a), there(b));
+            assert!(turns <= 1, "land {seed}: {turns}");
+        });
+    }
 }
