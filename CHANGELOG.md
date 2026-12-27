@@ -5,10 +5,15 @@ What has changed in each release of Warlords, newest first. The downloads are on
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.1.7 (2026-12-27)
+
 ### Changed
 - There is no more "on its guard" and "stand down". Choose "Build a wall", and once it is finished the village always keeps watch and shuts its gates against the hosts of other lords. Walls also go on serving a village that changes hands. In older saves, villages with finished walls go back on watch by themselves.
 - A village with walls that stands by its lord opens to no other lord's host, gentle or firm, however strong. It has to be stormed. Only a sullen village still opens its gates to a stronger host, or to a gentle one. This goes for your own hosts too.
 - The other lords know this: they come to a walled village with enough people to storm it, or stay away.
+- Saves from earlier versions still open.
 
 ### Fixed
 - The bell no longer falls silent, with news that the danger is over, just as a strong host walks in. When a village opens its gates the Chronicle says so.
