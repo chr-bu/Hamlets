@@ -1073,8 +1073,11 @@ fn ask(ctx: &egui::Context, g: &mut Game) {
     let own = vil.realm == g.me;
     let vn = vil.name.clone();
     let guard = g.sim.guard_might(v).ceil();
-    let storm = if g.sim.town(v).shut() { g.sim.storm(v).ceil() } else { guard };
     let (shut, holds) = (g.sim.town(v).shut(), !own && g.sim.holds_out(v));
+    let inside = holds && g.sim.intrudes(h, v);
+    // Walls and gates are no help against those who are past them.
+    let bare = g.sim.defenders(v) + g.sim.defenders(v).min(g.sim.town(v).weapons() as f32) * 0.4;
+    let storm = if inside { bare.ceil() } else if shut { g.sim.storm(v).ceil() } else { guard };
     let (smith, short) = (Make::suited(posture).spec(), g.sim.town(v).iron < Make::suited(posture).spec().iron);
     let foes: Vec<(u32, String, String)> = g.sim.strangers(v, g.me).iter().filter(|f| g.sim.sees_host(g.me, f)).map(|f| (f.id, g.sim.p(f.captain).name.clone(), arms(&g.sim, f))).collect();
     let ours = arms(&g.sim, h);
@@ -1084,7 +1087,9 @@ fn ask(ctx: &egui::Context, g: &mut Game) {
         frame().show(ui, |ui| {
             ui.set_width(300.0);
             ui.label(RichText::new(format!("Send {name} to {vn}")).size(21.0).color(GOLD));
-            if holds {
+            if inside {
+                ui.label(format!("{vn} stands by its lord, but {name} is already inside the walls. {}", if posture == Posture::Gentle { "A gentle guest may stay." } else { "They want the host gone, and will take up arms if it stays." }));
+            } else if holds {
                 ui.label(format!("{vn} stands by its lord and has shut its gates. {}", if posture == Posture::Fierce { "They must be broken down." } else { "Only a fierce captain can get in." }));
             }
             let mut b = |ui: &mut egui::Ui, t: &str, d: Deed, tip: String| {
@@ -1094,10 +1099,11 @@ fn ask(ctx: &egui::Context, g: &mut Game) {
             };
             if !own {
                 b(ui, "Win them over", Deed::WinOver, match posture {
-                    Posture::Gentle | Posture::Firm if holds => "They will be turned away at the gates.".into(),
+                    Posture::Firm if inside => "They will not be frightened. Be gentle and win their hearts, or fierce and fight them.".into(),
+                    Posture::Gentle | Posture::Firm if holds && !inside => "They will be turned away at the gates.".into(),
                     Posture::Gentle => "Stay some days, talk and lend a hand until they choose you.".into(),
                     Posture::Firm => format!("Press them to join. Quicker, but they stay wary for long. Your host must be stronger than their {guard:.0}{}.", if shut { ", walls included. They have little love for their lord, and may open the gates rather than fight" } else { "" }),
-                    Posture::Fierce => format!("Take the village by force against a strength of about {storm:.0}. They will be sullen, and may rise when you leave.{}", if shut { " The gates are shut and must be broken down first, under fire from the walls. If half your host falls there, the captain gives up." } else { "" }),
+                    Posture::Fierce => format!("Take the village by force against a strength of about {storm:.0}. They will be sullen, and may rise when you leave.{}", if shut && !inside { " The gates are shut and must be broken down first, under fire from the walls. If half your host falls there, the captain gives up." } else { "" }),
                 });
             }
             b(ui, "Ask for followers", Deed::Muster, "More people join if you are less gentle, but the village sours.".into());

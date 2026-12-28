@@ -8,7 +8,11 @@ What has changed in each release of Warlords, newest first. The downloads are on
 ### Added
 - Choose which lord to play when you start a new land: the Blue Jarl, the Red Thane, the Amber Lady or the Violet Earl. The computer leads the other three. You keep your lord when you sail on, and older saves go on as the Blue Jarl.
 
+### Changed
+- A walled village that stands by its lord no longer puts up with a firm or fierce host of another lord inside its walls. The people ask it to leave, and take up arms if it is still there a quarter of a day later. Gentle guests may stay.
+
 ### Fixed
+- A firm captain who is already inside such a village now says what can be done there: be gentle, be fierce, or leave. "Win them over" no longer claims that a host inside the walls will be turned away at the gates.
 - The bell for weddings and for villages that change hands no longer stays silent when something else happens at the same moment.
 
 ## 0.1.7 (2026-12-27)

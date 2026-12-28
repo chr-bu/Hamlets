@@ -42,6 +42,9 @@ pub struct Host {
     /// Of no use to its lord until this tick: it has just backed down.
     #[serde(skip)]
     pub weary: u64,
+    /// For how many seconds it has been asked to leave a walled village.
+    #[serde(skip)]
+    pub asked: f32,
     /// Weapons just taken from the rack, and in which village, until the Chronicle has told of them.
     #[serde(skip)]
     pub handed: Vec<(usize, Pid, Make)>,
@@ -168,6 +171,7 @@ impl Sim {
             handed: vec![],
             entry: None,
             weary: 0,
+            asked: 0.0,
         });
         self.enlist(id, captain);
         self.host_mut(id).unwrap().members.clear();
@@ -710,7 +714,8 @@ impl Sim {
                     } else {
                         let n = vil.name.clone();
                         self.host_mut(id).unwrap().order = Order::Hold;
-                        self.note(id, if might > guard { format!("{n} stands by its lord, and will not be frightened.") } else { format!("{n} laughed at our numbers.") });
+                        let stands = self.stands(v);
+                        self.note(id, if stands { format!("{n} stands by its lord, and will not be frightened. We must be gentle, or fierce.") } else { format!("{n} laughed at our numbers.") });
                         return;
                     }
                 }
@@ -771,6 +776,7 @@ impl Sim {
         if self.stand_off(id) {
             return;
         }
+        self.outstay(id);
         if !self.plays(realm) && militia.is_none() {
             // A lord without a single village has nobody left to march for.
             if self.holdings(realm) == 0 && !marching && self.host(id).is_some_and(|h| !h.fighting() && h.order == Order::Hold) {
@@ -871,7 +877,7 @@ impl Sim {
     }
 
     /// Villagers take up arms against a fierce host.
-    fn rise(&mut self, v: usize, foe: u32) {
+    pub(super) fn rise(&mut self, v: usize, foe: u32) {
         let n = self.defenders(v).ceil() as usize;
         let own = self.villages[v].realm;
         let day = self.day;

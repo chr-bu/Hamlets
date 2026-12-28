@@ -15,6 +15,9 @@ pub struct Alarm {
     pub gate: Option<usize>, // the one they are coming to
 }
 
+/// How long a walled village waits for an unwelcome host to leave, in seconds.
+const PATIENCE: f32 = 60.0;
+
 impl Sim {
     pub fn alarm(&self, v: usize) -> Option<&Alarm> {
         self.craft.alarms.get(v)?.as_ref()
@@ -59,6 +62,37 @@ impl Sim {
             _ => false,
         };
         self.hostile(h, v) || here && h.realm != self.villages[v].realm && h.regular() && self.holds_out(v)
+    }
+
+    /// Is this host resting inside the walls of a village that stands by another lord?
+    pub fn intrudes(&self, h: &Host, v: usize) -> bool {
+        h.camped() && h.realm != self.villages[v].realm && self.holds_out(v) && self.town(v).wall.as_ref().is_some_and(|w| w.encloses(h.pos))
+    }
+    /// Once a second: such a village puts up with gentle guests. Others are asked to leave, and if they
+    /// do not, the people take up arms.
+    pub(super) fn outstay(&mut self, id: u32) {
+        let Some(h) = self.host(id) else { return };
+        let v = self.village_at(h.pos).filter(|&v| h.posture != Posture::Gentle && self.intrudes(h, v));
+        let (cap, realm, pos, asked) = (h.captain, h.realm, h.pos, h.asked);
+        let Some(v) = v else {
+            if h.path.is_empty() && asked > 0.0 {
+                // Settled, one way or the other.
+                let h = self.host_mut(id).unwrap();
+                h.asked = 0.0;
+                h.note.clear();
+            }
+            return;
+        };
+        self.host_mut(id).unwrap().asked += 1.0;
+        let vn = self.villages[v].name.clone();
+        if asked == 0.0 {
+            self.note(id, format!("{vn} stands by its lord, and wants us gone. We must leave, or be gentle, or be fierce."));
+            let (n, to) = (self.p(cap).full(), [self.villages[v].realm, realm]);
+            self.tell(What::Clash, pos, Some(cap), &to, format!("The people of {vn} ask {n} to leave."));
+        } else if asked >= PATIENCE && self.defenders(v) > 1.0 && !self.hosts.iter().any(|m| m.militia == Some(v as u16)) {
+            self.host_mut(id).unwrap().asked = 1.0;
+            self.rise(v, id);
+        }
     }
 
     pub(super) fn tick_alarms(&mut self) {

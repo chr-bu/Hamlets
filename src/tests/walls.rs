@@ -331,3 +331,48 @@ fn gates_open_to_a_firm_host_that_is_plainly_stronger() {
     assert!(!told(&s, "The bell is ringing") && !told(&s, "The danger is over"));
     assert_eq!(s.events.iter().filter(|e| e.text.contains("opens its gates")).count(), 1);
 }
+
+#[test]
+fn a_walled_village_puts_up_with_gentle_guests_only() {
+    for posture in [Posture::Gentle, Posture::Firm] {
+        // They were resting on the green when the wall was finished.
+        let (mut s, v, h) = walled(posture, 12);
+        let c = s.villages[v].c;
+        // The village's own host is elsewhere, or this would be a matter between the two.
+        let away = s.villages[(0..s.villages.len()).max_by(|&a, &b| (s.villages[a].c - c).length().total_cmp(&(s.villages[b].c - c).length())).unwrap()].c;
+        for o in s.hosts.iter_mut().filter(|o| o.realm == PLAYER) {
+            (o.pos, o.food) = (away, 900.0);
+        }
+        s.host_mut(h).unwrap().path.clear();
+        s.host_mut(h).unwrap().order = Order::Hold;
+        s.host_mut(h).unwrap().think = 900.0;
+        s.host_mut(h).unwrap().pos = c + vec2(4.5, 0.0);
+        for p in s.host(h).unwrap().members.clone().into_iter().chain([s.host(h).unwrap().captain]) {
+            s.pm(p).pos = c + vec2(5.0, 1.0);
+        }
+        let armed = |s: &Sim| s.hosts.iter().any(|m| m.militia == Some(v as u16));
+        run(&mut s, 50);
+        let firm = posture == Posture::Firm;
+        assert_eq!(told(&s, "to leave."), firm);
+        assert!(!armed(&s) && s.host(h).unwrap().note.contains("wants us gone") == firm);
+        if !firm {
+            run(&mut s, 50);
+            assert!(!armed(&s));
+            continue;
+        }
+        // Laying the threats aside is enough, and starts the clock anew.
+        s.obey(2, Command::Bearing(h, Posture::Gentle));
+        run(&mut s, 20);
+        assert!(s.host(h).unwrap().note.is_empty());
+        s.obey(2, Command::Bearing(h, Posture::Firm));
+        run(&mut s, 50);
+        assert!(!armed(&s));
+        // Pressing them gets an answer, but no more time.
+        s.order(h, Order::Village(v as u16, Deed::WinOver));
+        assert!((0..30).any(|_| {
+            run(&mut s, 1);
+            armed(&s)
+        }), "nobody took up arms");
+        assert!(told(&s, "have taken up arms"));
+    }
+}
