@@ -110,6 +110,11 @@ pub fn shots(seed: u32) {
                 g.goal.at = b.door();
                 g.goal.yaw += b.dir.x.atan2(b.dir.y);
             }
+            if n == "graves" {
+                let dead: Vec<sim::Pid> = g.sim.villages[v].folk.iter().copied().filter(|&p| g.sim.p(p).host.is_none()).take(17).collect();
+                dead.iter().for_each(|&p| g.sim.die(p, "of a fever", sim::End::Died));
+                (g.sel, g.goal.at) = (game::Sel::Person(dead[9]), g.sim.p(dead[9]).pos);
+            }
             if n == "monument" || n == "mourning" {
                 // One finished, or one with the builders still at it.
                 let c = g.sim.hosts[0].captain;
@@ -175,7 +180,9 @@ pub fn shots(seed: u32) {
                 }
             }
             let w = &g.sim.wild;
-            g.sel = if n == "monument" {
+            g.sel = if n == "graves" {
+                g.sel
+            } else if n == "monument" {
                 game::Sel::House(g.sim.buildings.iter().position(|b| b.kind == sim::BKind::Monument).unwrap() as u32)
             } else if n == "captain" {
                 g.active.map_or(game::Sel::None, game::Sel::Host)

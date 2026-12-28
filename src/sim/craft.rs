@@ -494,7 +494,8 @@ impl Sim {
                 r[i] = q[i].max((q[(i + 1) % N] + q[(i + N - 1) % N]) * 0.5);
             }
         }
-        let hits = |p: Vec2, room: f32| homes.iter().any(|(q, d, half)| (p - *q).dot(d.perp()).abs() < half.x + room && (p - *q).dot(*d).abs() < half.y + room);
+        let (yard, graves) = (self.villages[v].yard, &self.villages[v].graves);
+        let hits = |p: Vec2, room: f32| (p - yard).length() < 7.5 + room || graves.iter().any(|g| (p - g.0).length() < 2.0 + room) || homes.iter().any(|(q, d, half)| (p - *q).dot(d.perp()).abs() < half.x + room && (p - *q).dot(*d).abs() < half.y + room);
         // Of all rings that bend gently, take the one that stays nearest to that without meeting water or a house.
         const R: usize = 32;
         let far = |k: usize| 13.0 + k as f32 * 1.3;

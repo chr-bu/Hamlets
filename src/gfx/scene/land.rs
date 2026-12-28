@@ -265,8 +265,12 @@ pub(super) fn greens(pic: &mut View) {
             let k = if feast { 1.7 } else { 0.75 };
             pic.fire(p + Vec3::Y * 0.4, k, (p - focus).length());
         }
-        for (i, (gp, _)) in v.graves.iter().enumerate().take(35) {
-            pic.put(M::Grave, plain(pic.ground(*gp), 0.1 * ((i * 7 % 5) as f32 - 2.0), vec3(1.0, 0.85 + (i % 3) as f32 * 0.15, 1.0), 41));
+    }
+    // The burial ground may be in view when the green is not.
+    for (i, (gp, _)) in s.villages.iter().flat_map(|v| v.graves.iter().enumerate()) {
+        let p = pic.ground(*gp);
+        if (p - eye).length() < 700.0 && pic.sees(p, 2.0) {
+            pic.put(M::Grave, plain(p, 0.1 * ((i * 7 % 5) as f32 - 2.0), vec3(1.0, 0.85 + (i % 3) as f32 * 0.15, 1.0), 41));
         }
     }
 }

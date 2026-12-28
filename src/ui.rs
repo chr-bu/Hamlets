@@ -259,7 +259,7 @@ fn labels(ctx: &egui::Context, g: &mut Game) {
         }
     }
     match g.sel {
-        Sel::Person(i) if !g.sim.p(i).inside => ring(g.sim.p(i).pos, 0.8, GOLD, 2.0),
+        Sel::Person(i) if !g.sim.p(i).inside || g.sim.p(i).dead.is_some() => ring(g.sim.p(i).pos, 0.8, GOLD, 2.0),
         Sel::Person(i) if g.sim.p(i).dead.is_none() => ring(g.sim.buildings[g.sim.p(i).home as usize].p, 4.0, GOLD, 2.0),
         Sel::House(b) => {
             let b = &g.sim.buildings[b as usize];

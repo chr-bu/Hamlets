@@ -1,5 +1,6 @@
 //! The living part of the game. Everyone here is a persistent individual.
 pub mod alarm;
+mod burial;
 pub mod captain;
 pub mod command;
 pub mod craft;
@@ -235,7 +236,7 @@ pub struct Village {
     pub buildings: Vec<u32>,
     pub fields: Vec<u32>,
     pub pasture: Vec2,
-    pub yard: Vec2,
+    pub yard: Vec2, // the burial ground, or the middle of the green as long as there is none
     pub graves: Vec<(Vec2, Pid)>,
     pub jetty: Option<(Vec2, Vec2)>,
     pub folk: Vec<Pid>,

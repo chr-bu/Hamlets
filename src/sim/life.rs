@@ -140,11 +140,7 @@ impl Sim {
         self.villages[v].folk.retain(|&x| x != id);
         self.live.retain(|&x| x != id);
         self.leave_host(id);
-        let yard = self.villages[v].yard;
-        let n = self.villages[v].graves.len();
-        let g = yard + vec2((n % 7) as f32 * 1.5 - 4.5, ((n / 7) % 5) as f32 * 1.9 - 3.6);
-        self.villages[v].graves.push((g, id));
-        self.buildings_dirty = true;
+        let g = self.lay_to_rest(v, id);
         let p = self.pm(id);
         p.dead = Some(day);
         p.remember(day, format!("Died, {how}, aged {age}."));

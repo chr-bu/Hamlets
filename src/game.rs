@@ -400,6 +400,20 @@ impl Game {
                 best = (along, Sel::House(i as u32));
             }
         }
+        // Gravestones tell who lies there, unless a house stands in the way.
+        let mut stone = f32::MAX;
+        for &(p, id) in self.sim.villages.iter().flat_map(|v| &v.graves) {
+            let w = self.on_ground(p) + Vec3::Y * 0.35;
+            let dist = (w - self.eye).length();
+            if dist > 200.0 || dist > best.0 && best.1 != Sel::None && !matches!(best.1, Sel::Person(_)) {
+                continue;
+            }
+            let Some(s) = self.project(w) else { continue };
+            let d = (s - px).length();
+            if d < (900.0 * k / dist).clamp(9.0 * k, 60.0 * k) && d < stone {
+                (stone, best) = (d, (dist, Sel::Person(id)));
+            }
+        }
         if best.1 != Sel::None && self.cam.dist < 230.0 {
             return best.1;
         }

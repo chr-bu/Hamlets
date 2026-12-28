@@ -73,6 +73,7 @@ pub fn decode(b: &[u8]) -> Result<Sim, String> {
     if s.market.stalls.is_empty() {
         s.open_market();
     }
+    s.move_graves();
     s.buildings_dirty = true;
     s.craft.stale = true;
     Ok(s)
