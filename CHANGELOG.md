@@ -14,6 +14,7 @@ What has changed in each release of Warlords, newest first. The downloads are on
 - A walled village that stands by its lord no longer puts up with a firm or fierce host of another lord inside its walls. The people ask it to leave, and take up arms if it is still there a quarter of a day later. Gentle guests may stay.
 
 ### Fixed
+- Hosts of more than about forty people no longer crawl along at a third of the speed of others. The captain kept waiting for the end of the column, although everybody was in their place. Real stragglers are still waited for.
 - After 35 deaths in a village, new graves lay on top of old ones and were not shown.
 - A firm captain who is already inside such a village now says what can be done there: be gentle, be fierce, or leave. "Win them over" no longer claims that a host inside the walls will be turned away at the gates.
 - The bell for weddings and for villages that change hands no longer stays silent when something else happens at the same moment.

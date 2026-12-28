@@ -69,6 +69,10 @@ impl Won {
 }
 
 impl Host {
+    /// Where on the trail behind the captain somebody walks, two abreast.
+    fn place(&self, i: usize) -> Option<usize> {
+        Some((3 + (i / 2) * 2).min(self.trail.len().checked_sub(1)?))
+    }
     pub fn size(&self) -> usize {
         self.members.len() + 1
     }
@@ -351,7 +355,12 @@ impl Sim {
         let mut walked = 0.0;
         {
             let h = &self.hosts[hi];
-            let lag = h.members.iter().filter(|&&m| (self.p(m).pos - h.pos).length() > 26.0).count();
+            // Wait for stragglers, but not for the end of a long column that is where it should be.
+            let late = |&(i, m): &(usize, &Pid)| {
+                let p = self.p(*m).pos;
+                (p - h.pos).length() > 26.0 && h.place(i).is_none_or(|k| (p - h.trail[k]).length() > 14.0)
+            };
+            let lag = h.members.iter().enumerate().filter(late).count();
             if lag * 3 > h.members.len() {
                 pace *= 0.35;
             }
@@ -434,7 +443,7 @@ impl Sim {
                 to = p;
                 face = (g.x - p.x).atan2(g.y - p.y);
             } else if marching {
-                let k = (3 + (i / 2) * 2).min(h.trail.len().saturating_sub(1));
+                let k = h.place(i).unwrap_or(0);
                 let t = h.trail[k];
                 let ahead = h.trail[k.saturating_sub(2)];
                 let d = (ahead - t).normalize_or(vec2(yaw.sin(), yaw.cos()));

@@ -211,3 +211,54 @@ fn a_fierce_attack_resolves() {
         println!("{}", e.text);
     }
 }
+
+#[test]
+fn large_hosts_march_as_fast_as_small_ones_but_wait_for_stragglers() {
+    // How long the same road takes, with so many people, some of whom may start far behind.
+    let march = |n: usize, behind: bool| {
+        let mut s = Sim::new(11, Rivals::None);
+        let id = s.hosts[0].id;
+        let cap = s.host(id).unwrap().captain;
+        let home = s.p(cap).village as usize;
+        let c = s.villages[home].c;
+        while s.host(id).unwrap().size() > n {
+            let m = *s.host(id).unwrap().members.last().unwrap();
+            s.leave_host(m);
+        }
+        for v in 0..s.villages.len() {
+            let more = n - s.host(id).unwrap().size();
+            s.muster(id, v, more);
+        }
+        assert_eq!(s.host(id).unwrap().size(), n);
+        let to = s.villages.iter().map(|v| v.c).filter(|v| (150.0..420.0).contains(&(*v - c).length())).max_by(|a, b| (*a - c).length().total_cmp(&(*b - c).length())).unwrap();
+        let way = s.world.path(&mut s.search, c, to, false).unwrap();
+        let back = *way.iter().rev().find(|p| (**p - c).length() > 70.0).unwrap_or(&way[0]);
+        let from = if behind { back } else { c };
+        for p in s.host(id).unwrap().members.clone().into_iter().chain([cap]) {
+            let at = if p == cap { c } else { from };
+            let q = s.pm(p);
+            (q.pos, q.prev, q.inside) = (at, at, false);
+            q.path.clear();
+        }
+        let h = s.host_mut(id).unwrap();
+        (h.pos, h.food) = (c, 9000.0);
+        if !behind {
+            run(&mut s, 20);
+        }
+        s.order(id, Order::Go(if behind { way[way.len() / 2] } else { to }));
+        let from = s.host(id).unwrap().pos;
+        if behind {
+            // How far the captain gets in the first seconds.
+            run(&mut s, 5);
+            return (s.host(id).unwrap().pos - from).length();
+        }
+        (0..900).find(|_| {
+            run(&mut s, 1);
+            s.host(id).unwrap().path.is_empty()
+        }).unwrap() as f32
+    };
+    let l: Vec<f32> = [(10, false), (60, false), (100, false), (10, true), (60, true)].into_par_iter().map(|(n, b)| march(n, b)).collect();
+    println!("{l:?}");
+    assert!((l[1] / l[0] - 1.0).abs() < 0.05 && (l[2] / l[0] - 1.0).abs() < 0.05);
+    assert!(l[3] < 7.0 && l[4] < 7.0);
+}
