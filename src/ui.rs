@@ -623,6 +623,13 @@ fn village(ui: &mut egui::Ui, g: &mut Game, v: usize, next: &mut Option<Sel>) {
         };
         ui.label(RichText::new(format!("{what} {when}.")).color(GOLD));
     }
+    let beds = s.beds(v);
+    if s.elbow_room(v) < 1.0 {
+        let why = s.no_house(v).map_or(String::new(), |w| format!(" {w}"));
+        ui.label(RichText::new(format!("Crowded: the houses have room for {beds}.{why}")).color(GOLD)).on_hover_text("Fewer children are born, and people are less cheerful, until there are more houses. The village builds them by itself when it has the timber.");
+    } else {
+        ui.label(format!("Houses for {beds}, with room for more children")).on_hover_text("The village builds another house by itself before it gets crowded, if it has the timber.");
+    }
     ui.add_space(4.0);
     let days = vil.food / (n as f32 * 0.9 + 0.1);
     ui.label(format!("Food {:.0} (lasts {days:.0} days)   Timber {:.0}   Wares {:.0}", vil.food, vil.wood, vil.wares));

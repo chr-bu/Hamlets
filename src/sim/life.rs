@@ -1,6 +1,19 @@
 //! Slow changes: friendship, marriage, birth, death, growth and moving house.
 use super::*;
 
+/// People to a house, and the most houses in a village.
+const BEDS: usize = 5;
+const HOMES: usize = 36;
+/// Timber for a house.
+const HOUSE: f32 = 60.0;
+/// People for each bed: when a village starts on another house, when couples begin to wait with
+/// children, and when they have none at all.
+const BUILD: f32 = 0.85;
+const ROOMY: f32 = 0.9;
+const PACKED: f32 = 1.2;
+/// How much a packed house takes from everybody's mood.
+const CRAMPED: f32 = 8.0;
+
 impl Sim {
     pub fn may_wed(&self, a: Pid, b: Pid) -> bool {
         let (p, q) = (self.p(a), self.p(b));
@@ -69,6 +82,33 @@ impl Sim {
         let p = self.pm(id);
         p.home = to;
         p.village = nv;
+    }
+
+    /// The houses that stand in a village.
+    fn homes(&self, v: usize) -> impl Iterator<Item = &Building> {
+        self.villages[v].buildings.iter().map(|&b| &self.buildings[b as usize]).filter(|b| b.kind.is_home() && b.built >= 1.0)
+    }
+    /// How many people the houses of a village have room for.
+    pub fn beds(&self, v: usize) -> usize {
+        self.homes(v).count() * BEDS
+    }
+    /// 1 where there is room for more children, down to 0 where every house is packed.
+    pub fn elbow_room(&self, v: usize) -> f32 {
+        let full = self.villages[v].folk.len() as f32 / self.beds(v).max(1) as f32;
+        ((PACKED - full) / (PACKED - ROOMY)).clamp(0.0, 1.0)
+    }
+    /// Why a crowded village is not building, if it is not.
+    pub fn no_house(&self, v: usize) -> Option<String> {
+        let homes = self.villages[v].buildings.iter().filter(|&&b| self.buildings[b as usize].kind.is_home());
+        if homes.clone().any(|&b| self.buildings[b as usize].built < 1.0) {
+            None
+        } else if homes.count() >= HOMES {
+            Some("There is no land for more.".into())
+        } else if self.villages[v].wood < HOUSE {
+            Some(format!("Another takes {HOUSE} timber."))
+        } else {
+            None
+        }
     }
 
     fn wed(&mut self, a: Pid, b: Pid) {
@@ -234,13 +274,13 @@ impl Sim {
         }
         // Room for young couples.
         let homes: Vec<u32> = vil.buildings.iter().copied().filter(|&b| self.buildings[b as usize].kind.is_home()).collect();
-        let beds = homes.len() as f32 * 5.0;
+        let beds = (homes.len() * BEDS) as f32;
         let site = homes.iter().any(|&b| self.buildings[b as usize].built < 1.0);
         let empty = homes.iter().any(|&b| self.buildings[b as usize].folk.is_empty());
-        if !site && !empty && n > beds * 0.72 && self.villages[v].wood > 30.0 && homes.len() < 36 {
+        if !site && !empty && n > beds * BUILD && self.villages[v].wood >= HOUSE && homes.len() < HOMES {
             let k = [BKind::Cottage, BKind::Longhouse, BKind::Tall][self.rng.below(3)];
             if let Some((p, d)) = self.plot(v, k.half(), 13.0, 52.0, 3.2, true) {
-                self.villages[v].wood -= 24.0;
+                self.villages[v].wood -= HOUSE;
                 self.put(v, k, p, d, 0.02);
             }
         }
@@ -271,7 +311,8 @@ impl Sim {
         let age = p.age(day);
         let food = self.villages[v].food;
         let n = self.villages[v].folk.len() as f32;
-        let (mood, base) = (p.mood, 58.0 + if p.is(Trait::Cheerful) { 12.0 } else { 0.0 } - if p.is(Trait::Gloomy) { 12.0 } else { 0.0 });
+        let room = self.elbow_room(v);
+        let (mood, base) = (p.mood, 58.0 - CRAMPED * (1.0 - room) + if p.is(Trait::Cheerful) { 12.0 } else { 0.0 } - if p.is(Trait::Gloomy) { 12.0 } else { 0.0 });
         self.pm(id).mood = lerp(mood, base, 0.12);
         if self.p(id).job == Job::Child && age >= 14.0 {
             let side = self.rng.below(2);
@@ -298,7 +339,6 @@ impl Sim {
             if let Some(h) = p.spouse {
                 let living = p.children.iter().filter(|&&c| self.p(c).dead.is_none() && self.p(c).age(day) < 16.0).count();
                 let youngest = p.children.iter().map(|&c| self.p(c).age(day)).fold(99.0, f32::min);
-                let room = (1.25 - n / 170.0).clamp(0.0, 1.0);
                 let apart = self.p(h).host != p.host;
                 if living < 5 && youngest > 1.2 && food > n && !apart && self.live.len() < 4200 && self.rng.chance(0.36 * room / YEAR) {
                     self.birth(id, h);

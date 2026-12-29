@@ -41,6 +41,10 @@ The game saves itself every five minutes and when you leave, to `~/.local/share/
 
 There is no hurry: a land takes several years. A gentle captain wins a village in two or three days of talk and help. A firm one is quicker if the host is strong, and a fierce one takes the village by force. The people remember which it was. Until they are loyal they send no followers, and sullen ones may rise and leave you unless a captain stays with them. In winter the other lords keep to their villages.
 
+## Houses
+
+Villages build houses by themselves, for 60 timber each. As the houses fill up fewer children are born and people are less cheerful, so a village that spends all its timber on weapons stops growing. Its box tells whether it is crowded, and what it lacks.
+
 ## Trade
 
 Trade runs by itself. Every village makes something its surroundings are good for, and prices rise where a thing is scarce and fall where there is plenty. In the morning traders load a cart for wherever it pays best, sell there, and bring something back. Villages loyal to the same lord prefer each other. Nobody sells the last of what they need. Click a trader to see what is on the cart, or press T for the whole land.
