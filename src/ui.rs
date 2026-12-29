@@ -507,7 +507,8 @@ fn person(ui: &mut egui::Ui, g: &mut Game, id: Pid, next: &mut Option<Sel>) {
     let p = s.p(id);
     let v = p.village as usize;
     ui.label(RichText::new(p.full()).heading().color(GOLD));
-    let role = if p.captain { "captain" } else if p.host.is_some() { "follower" } else { p.job.title() };
+    let hidden = s.stranger(g.me, id);
+    let role = if p.captain { "captain" } else if p.host.is_some() && !hidden { "follower" } else { p.job.title() };
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         ui.label(format!("{}, {role} of", p.age(s.day) as u32));
@@ -519,7 +520,7 @@ fn person(ui: &mut egui::Ui, g: &mut Game, id: Pid, next: &mut Option<Sel>) {
     t[..1].make_ascii_uppercase();
     ui.label(RichText::new(format!("{t} and {}", p.traits[1].word())).color(DIM));
     ui.add_space(4.0);
-    ui.label(s.doing(g.me, id));
+    ui.label(if hidden { "Nobody of yours is near enough to know what they are doing.".into() } else { s.doing(g.me, id) });
     if let Some(m) = s.gear(id).filter(|_| p.dead.is_none() && !s.out_of_sight(g.me, id)) {
         ui.label(format!("Carries a {}.", m.spec().one));
     }
@@ -527,7 +528,7 @@ fn person(ui: &mut egui::Ui, g: &mut Game, id: Pid, next: &mut Option<Sel>) {
         ui.label(RichText::new(format!("Beaten in battle. Fit to lead again in {}.", if d > 1.0 { "two days" } else { "a day" })).color(DIM));
     }
     let post = spy_orders(ui, s, id, next);
-    if p.dead.is_none() {
+    if p.dead.is_none() && !hidden {
         ui.label(RichText::new(format!("“{}”", s.thought(id))).italics().color(Color32::from_rgb(214, 204, 178)));
         ui.add_space(4.0);
         bar(ui, "Mood", p.mood, Color32::from_rgb(206, 164, 78));
@@ -572,7 +573,7 @@ fn person(ui: &mut egui::Ui, g: &mut Game, id: Pid, next: &mut Option<Sel>) {
     if let Some(a) = pet {
         *next = Some(Sel::Animal(a));
     }
-    if !p.log.is_empty() {
+    if !p.log.is_empty() && !hidden {
         ui.add_space(4.0);
         ui.separator();
         egui::ScrollArea::vertical().max_height(230.0).show(ui, |ui| {
@@ -583,7 +584,7 @@ fn person(ui: &mut egui::Ui, g: &mut Game, id: Pid, next: &mut Option<Sel>) {
         });
     }
     let alive = p.dead.is_none();
-    let foe = p.host.and_then(|h| s.host(h)).filter(|h| h.realm != g.me).map(|h| (h.id, s.p(h.captain).name.clone(), arms(s, h)));
+    let foe = p.host.and_then(|h| s.host(h)).filter(|h| h.realm != g.me).map(|h| (h.id, s.p(h.captain).name.clone(), if s.sees_host(g.me, h) { arms(s, h) } else { "nobody knows how many".into() }));
     if alive {
         ui.checkbox(&mut g.follow, "Follow with the camera");
     }
@@ -600,11 +601,9 @@ fn person(ui: &mut egui::Ui, g: &mut Game, id: Pid, next: &mut Option<Sel>) {
     }
 }
 
-fn village(ui: &mut egui::Ui, g: &mut Game, v: usize, next: &mut Option<Sel>) {
-    let s = &g.sim;
+/// What is only known of a village of one's own, a free one, or one with a spy in it.
+fn household(ui: &mut egui::Ui, s: &Sim, v: usize, next: &mut Option<Sel>) {
     let vil = &s.villages[v];
-    ui.label(RichText::new(&vil.name).heading().color(GOLD));
-    ui.label(RichText::new(s.realm_name(vil.realm)).color(realm_col(vil.realm).lerp_to_gamma(Color32::WHITE, 0.3)));
     let n = vil.folk.len();
     let kids = vil.folk.iter().filter(|&&p| s.p(p).age(s.day) < 14.0).count();
     let away = vil.folk.iter().filter(|&&p| s.p(p).host.is_some()).count();
@@ -660,7 +659,23 @@ fn village(ui: &mut egui::Ui, g: &mut Game, v: usize, next: &mut Option<Sel>) {
             *next = Some(Sel::Trade);
         }
     });
-    if s.alarm(v).is_some() {
+}
+
+fn village(ui: &mut egui::Ui, g: &mut Game, v: usize, next: &mut Option<Sel>) {
+    let s = &g.sim;
+    let vil = &s.villages[v];
+    ui.label(RichText::new(&vil.name).heading().color(GOLD));
+    ui.label(RichText::new(s.realm_name(vil.realm)).color(realm_col(vil.realm).lerp_to_gamma(Color32::WHITE, 0.3)));
+    let n = vil.folk.len();
+    let known = s.knows(g.me, v);
+    if known {
+        household(ui, s, v, next);
+    } else {
+        ui.label(format!("{n} people"));
+        ui.label(RichText::new("A spy could tell you more.").color(DIM));
+    }
+    let t = s.town(v);
+    if s.alarm(v).is_some() && (known || s.in_sight(g.me, vil.c)) {
         ui.label(RichText::new("The bell has rung. They are getting ready for an attack.").color(Color32::from_rgb(232, 122, 92)));
     }
     if let Some(w) = &t.wall {
@@ -709,8 +724,10 @@ fn village(ui: &mut egui::Ui, g: &mut Game, v: usize, next: &mut Option<Sel>) {
         }
     }
     ui.add_space(4.0);
-    ui.separator();
-    let folk = vil.folk.clone();
+    let folk = if known { vil.folk.clone() } else { vec![] };
+    if known {
+        ui.separator();
+    }
     egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
         ui.set_width(380.0);
         for p in folk {
@@ -730,7 +747,7 @@ fn village(ui: &mut egui::Ui, g: &mut Game, v: usize, next: &mut Option<Sel>) {
         let from = s.spymaster(v);
         let r = ui.add_enabled(from.is_ok(), egui::Button::new(format!("Send a spy ({:.0} wares)", crate::sim::watch::FEE)));
         send = match from {
-            Ok(f) => r.on_hover_text(format!("Somebody from {} walks there dressed as a trader, and tells you of every host in the place. Now and then one is found out.", s.villages[f].name)).clicked(),
+            Ok(f) => r.on_hover_text(format!("Somebody from {} walks there dressed as a trader, and tells you of every host in the place, what the village has and who is away. Now and then one is found out.", s.villages[f].name)).clicked(),
             Err(e) => {
                 r.on_disabled_hover_text(e);
                 false
@@ -798,7 +815,9 @@ fn house(ui: &mut egui::Ui, g: &mut Game, b: u32, next: &mut Option<Sel>) {
         bar(ui, "Built", h.built * 100.0, GOLD);
     }
     let vil = &s.villages[h.village as usize];
+    let known = s.knows(g.me, h.village as usize);
     match h.kind {
+        BKind::Barn | BKind::Smithy | BKind::Mine if !known => { ui.label(RichText::new("A spy in the village could tell you what is in there.").color(DIM)); }
         BKind::Barn => { ui.label(format!("{:.0} food put by.", vil.food)); }
         BKind::Smithy => {
             let t = s.town(h.village as usize);
@@ -843,7 +862,7 @@ fn house(ui: &mut egui::Ui, g: &mut Game, b: u32, next: &mut Option<Sel>) {
             if link(ui, q.full()) {
                 *next = Some(Sel::Person(p));
             }
-            ui.label(RichText::new(format!("{}, {}{}", q.age(s.day) as u32, q.job.title(), if q.inside { ", at home" } else { "" })).small().color(DIM));
+            ui.label(RichText::new(format!("{}, {}{}", q.age(s.day) as u32, q.job.title(), if q.inside && known { ", at home" } else { "" })).small().color(DIM));
         });
     }
 }
@@ -1808,6 +1827,47 @@ mod tests {
         let (a, b, _) = *g.names.iter().find(|x| x.2 == Sel::Person(rival)).unwrap();
         g.right_click((a + b) * 0.5);
         assert_eq!(g.sim.host(ours).unwrap().order, Order::Attack(theirs));
+    }
+
+    /// Another lord's village shows only what can be seen from outside, until a spy has settled in.
+    #[test]
+    fn a_strange_village_keeps_its_secrets() {
+        let (ctx, mut g) = game();
+        let mut show = |sim: Sim, sel: &dyn Fn(&Sim) -> Sel| {
+            g.enter(sim);
+            (g.size, g.sel) = (glam::vec2(W, H), sel(&g.sim));
+            for _ in 0..5 {
+                pass(&ctx, &mut g, vec![]);
+            }
+            pass(&ctx, &mut g, vec![]).into_iter().map(|s| s.0).collect::<Vec<_>>().join("|")
+        };
+        let new = || Sim::new(7, Rivals::Contested);
+        let of = |s: &Sim, r: u8| s.villages.iter().position(|v| v.realm == r).unwrap();
+        let red = |s: &Sim| Sel::Village(of(s, 2));
+        let inside = ["children", "away with a captain", "Timber", "Silver", "Trades most", "ouses"];
+        let l = show(new(), &red);
+        assert!(l.contains("97 people|A spy could tell you more.") && l.contains("Whom they look to") && inside.iter().all(|w| !l.contains(w)), "{l}");
+        // Its barn, and those who are away with the host, give nothing away either.
+        let l = show(new(), &|s| Sel::House(*s.villages[of(s, 2)].buildings.iter().find(|&&b| s.buildings[b as usize].kind == BKind::Barn).unwrap()));
+        assert!(l.contains("could tell you what is in there") && !l.contains("put by"), "{l}");
+        let l = show(new(), &|s| Sel::Person(*s.hosts.iter().find(|h| h.realm == 2).unwrap().members.last().unwrap()));
+        assert!(l.contains("Nobody of yours is near enough") && !l.contains("follower") && !l.contains("Away with"), "{l}");
+        // A spy who has got there sees it all, and one on the way does not.
+        let mut s = new();
+        let (home, v) = (of(&s, 1), of(&s, 2));
+        s.villages[home].wares = 60.0;
+        let id = s.send_spy(v).unwrap();
+        assert!(!s.knows(1, v));
+        s.watch.spies.iter_mut().for_each(|x| x.there = true);
+        s.pm(id).pos = s.villages[v].c;
+        let l = show(s, &red);
+        assert!(inside.iter().all(|w| l.contains(w)), "{l}");
+        // One's own, the free ones, and everybody's where there is no fog, are open.
+        for r in [0, 1] {
+            let l = show(new(), &|s| Sel::Village(of(s, r)));
+            assert!(l.contains("children") && l.contains("Timber"), "{l}");
+        }
+        assert!(show(Sim::new(7, Rivals::Neighbourly), &red).contains("away with a captain"));
     }
 
     #[test]

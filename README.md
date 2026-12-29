@@ -51,7 +51,7 @@ Trade runs by itself. Every village makes something its surroundings are good fo
 
 ## What you can see
 
-With *Rivals*, the hosts of the other lords are only in view in your own land, near your own hosts, and where you have a spy. Send a spy from the panel of a village that is not yours, for 40 wares from a loyal village. In the spy's own panel you can have them join a host they have found, or call them home. The other lords are not hampered by the fog, and it lifts when there is peace.
+With *Rivals*, the hosts of the other lords are only in view in your own land, near your own hosts, and where you have a spy. Their villages show only how many people they have, their walls and whom they look to, until you have a spy there. Send a spy from the panel of a village that is not yours, for 40 wares from a loyal village. In the spy's own panel you can have them join a host they have found, or call them home. The other lords are not hampered by the fog, and it lifts when there is peace.
 
 ## Sailing on
 

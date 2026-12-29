@@ -64,6 +64,16 @@ impl Sim {
     pub fn out_of_sight(&self, realm: u8, id: Pid) -> bool {
         self.p(id).host.and_then(|h| self.host(h)).is_some_and(|h| !self.sees_host(realm, h))
     }
+    /// Does this realm know what goes on inside a village: what it has, and who is away? The free ones
+    /// hide nothing. Another lord's takes a spy.
+    pub fn knows(&self, realm: u8, v: usize) -> bool {
+        !self.foggy() || [0, realm].contains(&self.villages[v].realm) || realm == self.first() && self.watch.spies.iter().any(|s| s.there && s.post == Post::Village(v as u16))
+    }
+    /// Somebody from such a village, where nobody of this realm can see them.
+    pub fn stranger(&self, realm: u8, id: Pid) -> bool {
+        let p = self.p(id);
+        p.dead.is_none() && !self.knows(realm, p.village as usize) && !self.in_sight(realm, p.pos)
+    }
     pub fn spy(&self, id: Pid) -> Option<&Spy> {
         self.watch.spies.iter().find(|s| s.id == id)
     }

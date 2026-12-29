@@ -8,6 +8,7 @@ What has changed in each release of Warlords, newest first. The downloads are on
 ### Changed
 - Houses matter now. While there is room, every couple is as likely to have children in a large village as in a small one, so more people means more births. As the houses fill up fewer children are born, and people become a little less cheerful, until another house stands.
 - Villages build a house when they are nearly full, not long before they need it, and it costs 60 timber instead of 24. Timber spent on weapons can leave a village crowded.
+- In *Rivals*, another lord's village no longer tells you everything. You see its name and lord, how many people live there, its walls and whom they look to. What it has in store, how crowded it is and who is away with a captain takes a spy in the village.
 - A village's box tells how many people its houses have room for, whether it is crowded, and what it lacks to build.
 
 ## 0.1.10 (2026-12-29)
