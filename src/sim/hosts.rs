@@ -68,6 +68,22 @@ impl Won {
     }
 }
 
+/// What a forced march is worth, and what it costs in food.
+const HASTE: f32 = 1.4;
+const HUNGER: f32 = 3.0;
+/// With less food than this for each of them, nobody marches hard.
+const LEAN: f32 = 1.0;
+/// For how many days a beaten captain is in no state to lead.
+const REST: f32 = 2.0;
+
+#[derive(Default, Serialize, Deserialize)]
+pub struct Toil {
+    /// The hosts that have been told to march hard whenever they pursue somebody.
+    pub forced: std::collections::BTreeSet<u32>,
+    /// Captains who lost a battle, and on what day.
+    pub beaten: std::collections::BTreeMap<Pid, f32>,
+}
+
 impl Host {
     /// Where on the trail behind the captain somebody walks, two abreast.
     fn place(&self, i: usize) -> Option<usize> {
@@ -102,7 +118,7 @@ impl Host {
             Order::Hold => "Awaiting your word.".into(),
             Order::Go(_) => "On the march.".into(),
             Order::Attack(h) => match s.host(h) {
-                Some(h) => format!("Pursuing {}.", s.p(h.captain).name),
+                Some(h) => format!("Pursuing {}{}", s.p(h.captain).name, if s.hurries(self) { " at a forced march." } else if s.toil.forced.contains(&self.id) && self.food <= self.size() as f32 * LEAN { ". Too little food to march hard." } else { "." }),
                 None => "Regrouping.".into(),
             },
             Order::Village(v, d) => {
@@ -121,6 +137,22 @@ impl Host {
 }
 
 impl Sim {
+    /// Is this host on a forced march? Only those who pursue somebody are, never those who run away.
+    /// The computer's lords do it when they have food to spare and the others are getting away.
+    pub fn hurries(&self, h: &Host) -> bool {
+        let Order::Attack(foe) = h.order else { return false };
+        let each = h.food / h.size() as f32;
+        let wants = if self.plays(h.realm) { self.toil.forced.contains(&h.id) && each > LEAN } else { each > LEAN * 3.0 && self.host(foe).is_some_and(|f| !f.path.is_empty()) };
+        wants && h.regular() && !h.path.is_empty() && !h.fighting() && !h.besieging()
+    }
+    /// How fast a host marches, next to one with a captain who is new to it.
+    fn stride(&self, h: &Host) -> f32 {
+        self.pace(h.captain) * if self.hurries(h) { HASTE } else { 1.0 }
+    }
+    /// For how many more days somebody has to rest after a lost battle.
+    pub fn resting(&self, id: Pid) -> Option<f32> {
+        self.toil.beaten.get(&id).map(|d| d + REST - self.day).filter(|d| *d > 0.0)
+    }
     pub fn host(&self, id: u32) -> Option<&Host> {
         self.hosts.iter().find(|h| h.id == id)
     }
@@ -211,7 +243,7 @@ impl Sim {
         let best = ids.into_iter().filter(|&i| {
             let p = self.p(i);
             let a = p.age(day);
-            p.host.is_none() && (20.0..52.0).contains(&a) && p.health > 70.0 && !self.waits(i) && self.spy(i).is_none()
+            p.host.is_none() && (20.0..52.0).contains(&a) && p.health > 70.0 && !self.waits(i) && self.spy(i).is_none() && self.resting(i).is_none()
         }).max_by(|&a, &b| {
             let f = |i: Pid| {
                 let p = self.p(i);
@@ -287,6 +319,7 @@ impl Sim {
     pub fn disband(&mut self, h: u32) {
         let Some(i) = self.hosts.iter().position(|x| x.id == h) else { return };
         let host = self.hosts.remove(i);
+        self.toil.forced.remove(&h);
         let day = self.day;
         for &m in host.members.iter().chain([&host.captain]) {
             let militia = host.militia.is_some();
@@ -351,7 +384,7 @@ impl Sim {
         let Some(hi) = self.hosts.iter().position(|h| h.id == id) else { return };
         // Captain moves along the path, dropping a trail for the column.
         let lead = self.hosts[hi].captain;
-        let mut pace = 2.5 * self.pace(lead) * if self.season() == Season::Winter { 0.8 } else { 1.0 };
+        let mut pace = 2.5 * self.stride(&self.hosts[hi]) * if self.season() == Season::Winter { 0.8 } else { 1.0 };
         let mut walked = 0.0;
         {
             let h = &self.hosts[hi];
@@ -428,7 +461,7 @@ impl Sim {
         };
         // While the others beat on a gate, the captain waits behind them, clear of the stones.
         let back = if h.besieging() && self.shielded(h) { h.trail.get((h.members.len() + 6).min(h.trail.len().saturating_sub(1))).copied() } else { None };
-        let quick = if marching { self.pace(cap) } else { 1.0 };
+        let quick = if marching { self.stride(h) } else { 1.0 };
         moves.push((cap, back.unwrap_or(cp), cy, true));
         let gate = self.before_gate(h);
         if let Some((g, out)) = gate {
@@ -667,7 +700,8 @@ impl Sim {
         let winter = self.season() == Season::Winter;
         // Meals.
         if militia.is_none() {
-            let eat = size * 0.8 / DAY * if marching { 1.0 - 0.3 * self.knack(cap, Knack::March) } else { 1.0 };
+            let hard = if self.hurries(self.host(id).unwrap()) { HUNGER } else { 1.0 };
+            let eat = hard * size * 0.8 / DAY * if marching { 1.0 - 0.3 * self.knack(cap, Knack::March) } else { 1.0 };
             // A gentle guest who lends a hand is fed as well.
             let guest = posture == Posture::Gentle && !marching && matches!(order, Order::Village(_, Deed::WinOver));
             let own = near.filter(|&v| self.villages[v].realm == realm || (guest && self.villages[v].food > self.villages[v].folk.len() as f32 * 2.0));
@@ -1015,6 +1049,12 @@ impl Sim {
             let beaten = self.host(lid).unwrap().captain;
             self.learn(cap, Knack::Battle, 0.09);
             self.learn(beaten, Knack::Battle, 0.04);
+            if self.host(lid).unwrap().regular() && self.p(beaten).dead.is_none() {
+                let day = self.day;
+                self.toil.beaten.retain(|_, d| day - *d < REST);
+                self.toil.beaten.insert(beaten, day);
+                self.pm(beaten).remember(day, format!("Was beaten by {cn}, and has to rest before leading again."));
+            }
             self.disband(lid);
         }
         if let Some(v) = lost_v {
@@ -1050,7 +1090,7 @@ impl Sim {
                 return;
             }
         }
-        if self.captains(realm) < self.captain_limit(realm).min(3) && self.rng.chance(0.3) {
+        if self.captains(realm) + self.recovering(realm) < self.captain_limit(realm).min(3) && self.rng.chance(0.3) {
             if let Some(v) = home {
                 if let Some(n) = self.raise_captain(v, realm) {
                     self.muster(n, v, 6);

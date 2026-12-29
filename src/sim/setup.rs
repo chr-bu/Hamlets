@@ -32,6 +32,7 @@ impl Sim {
             snow: 0.0,
             rivals,
             played: vec![lord],
+            toil: Default::default(),
             won: false,
             dawn: 0,
             wild: Wild::default(),

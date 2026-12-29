@@ -42,7 +42,7 @@ fn meeting_in(seed: u32, rivals: Rivals, posture: Posture, ours: usize, theirs: 
     (s, a, b)
 }
 
-const SAGA: usize = 4 + 2 + 3 + 2; // bytes of an empty one, of an empty market, of an empty watch and of who plays
+const SAGA: usize = 4 + 2 + 3 + 2 + 2; // bytes of an empty one, of an empty market, of an empty watch, of who plays and of who has to rest
 
 fn run(s: &mut Sim, seconds: usize) {
     for _ in 0..seconds * 20 {

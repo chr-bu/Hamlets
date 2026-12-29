@@ -511,6 +511,9 @@ fn person(ui: &mut egui::Ui, g: &mut Game, id: Pid, next: &mut Option<Sel>) {
     if let Some(m) = s.gear(id).filter(|_| p.dead.is_none() && !s.out_of_sight(g.me, id)) {
         ui.label(format!("Carries a {}.", m.spec().one));
     }
+    if let Some(d) = s.resting(id).filter(|_| p.dead.is_none()) {
+        ui.label(RichText::new(format!("Beaten in battle. Fit to lead again in {}.", if d > 1.0 { "two days" } else { "a day" })).color(DIM));
+    }
     let post = spy_orders(ui, s, id, next);
     if p.dead.is_none() {
         ui.label(RichText::new(format!("“{}”", s.thought(id))).italics().color(Color32::from_rgb(214, 204, 178)));
@@ -1038,6 +1041,9 @@ fn captains(ctx: &egui::Context, g: &mut Game) {
                                 });
                                 ui.label(RichText::new(h.describe(&g.sim)).small());
                                 ui.horizontal(|ui| {
+                                    // Room for all five side by side.
+                                    ui.spacing_mut().item_spacing.x = 4.0;
+                                    ui.spacing_mut().button_padding.x = 7.0;
                                     for (p, n, t) in [
                                         (Posture::Gentle, "Gentle", "Ask kindly and take little. Slow, and nobody gets hurt. Gives way to a stronger host."),
                                         (Posture::Firm, "Firm", "Lean on people. Quicker if you outnumber them, but they remember. Rival hosts must leave or fight."),
@@ -1047,6 +1053,11 @@ fn captains(ctx: &egui::Context, g: &mut Game) {
                                             g.command(Command::Bearing(h.id, p));
                                             g.active = Some(h.id);
                                         }
+                                    }
+                                    let forced = g.sim.toil.forced.contains(&h.id);
+                                    if ui.selectable_label(forced, "Haste").on_hover_text("Forced march: whenever this host pursues another it goes much faster, but eats three times as much. With little food left it slows down again.").clicked() {
+                                        g.command(Command::Force(h.id, !forced));
+                                        g.active = Some(h.id);
                                     }
                                     if !h.path.is_empty() && ui.button("Halt").clicked() {
                                         g.give(h.id, Order::Hold);
@@ -1562,14 +1573,25 @@ mod tests {
         g.cam = g.goal.clone();
         g.update(0.001);
         let px = g.project(g.on_ground(g.sim.villages[to].c)).unwrap();
+        let wide = |ctx: &egui::Context| ctx.memory(|m| m.area_rect("captains")).unwrap().width();
+        pass(&ctx, &mut g, vec![]);
+        pass(&ctx, &mut g, vec![]);
+        let narrow = wide(&ctx);
         g.right_click(px);
         assert_eq!(g.ask.map(|a| a.0), Some(to));
         click(&ctx, &mut g, "Win them over");
+        let seen = pass(&ctx, &mut g, vec![]);
+        pass(&ctx, &mut g, vec![]);
+        assert!(seen.iter().any(|s| s.0 == "Halt") && (wide(&ctx) - narrow).abs() < 1.0, "the box grows from {narrow} to {}", wide(&ctx));
         let h = g.sim.host(g.active.unwrap()).unwrap();
         assert_eq!(h.order, Order::Village(to as u16, Deed::WinOver));
         assert!(!h.path.is_empty());
         click(&ctx, &mut g, "Firm");
         assert_eq!(g.sim.host(g.active.unwrap()).unwrap().posture, Posture::Firm);
+        for on in [true, false] {
+            click(&ctx, &mut g, "Haste");
+            assert_eq!(g.sim.toil.forced.contains(&g.active.unwrap()), on);
+        }
         click(&ctx, &mut g, "8×");
         assert_eq!(g.speed, 8.0);
     }

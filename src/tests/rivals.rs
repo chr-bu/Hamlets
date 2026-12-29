@@ -184,3 +184,26 @@ fn hosts_without_a_task_stay_at_their_posts() {
         assert!(turns <= 1, "land {seed}: {turns}");
     });
 }
+
+#[test]
+fn a_lord_cannot_replace_a_beaten_captain_at_once() {
+    let mut s = Sim::new(7, Rivals::Contested);
+    let v = s.villages.iter().position(|v| v.realm == 2).unwrap();
+    // With one village there is room for so many captains, and all of them have just been beaten.
+    let all: Vec<u32> = s.hosts.iter().filter(|h| h.realm == 2).map(|h| h.id).collect();
+    for h in all {
+        s.disband(h);
+    }
+    let room = s.captain_limit(2).min(5);
+    let day = s.day;
+    let tired: Vec<Pid> = s.villages[v].folk.iter().copied().filter(|&p| s.p(p).host.is_none()).take(room).collect();
+    s.toil.beaten = tired.iter().map(|&p| (p, day)).collect();
+    let named = |s: &mut Sim| (0..90).any(|_| {
+        run(s, 1);
+        s.captains(2) > 0
+    });
+    assert!(!named(&mut s));
+    // Rested, they or others can lead again.
+    s.toil.beaten.values_mut().for_each(|d| *d -= 2.0);
+    assert!(named(&mut s));
+}

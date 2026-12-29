@@ -187,8 +187,13 @@ impl Sim {
         (1..REALMS as u8).filter(|&r| r != realm && self.holdings(r) > 0).max_by(|&a, &b| weight(a).total_cmp(&weight(b))).unwrap_or(0)
     }
 
+    /// How many beaten captains of this realm are still resting at home.
+    pub(super) fn recovering(&self, realm: u8) -> usize {
+        self.toil.beaten.keys().filter(|&&p| self.resting(p).is_some() && self.p(p).dead.is_none() && self.p(p).host.is_none() && self.realm_of(p) == realm).count()
+    }
     fn new_captains(&mut self, realm: u8) {
-        if self.captains(realm) >= self.captain_limit(realm).min(5) {
+        // Whoever was beaten keeps their place while they rest, so that a victory is worth something.
+        if self.captains(realm) + self.recovering(realm) >= self.captain_limit(realm).min(5) {
             return;
         }
         // From the village with most hands to spare.

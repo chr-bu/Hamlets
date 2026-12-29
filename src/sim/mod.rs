@@ -264,7 +264,7 @@ pub enum Rivals { None, Neighbourly, Contested }
 pub use captain::Knack;
 pub use command::{Answer, Command};
 pub use craft::{Craft, Make, Missile, Part, Wall};
-pub use hosts::{Deed, Host, Order, Posture};
+pub use hosts::{Deed, Host, Order, Posture, Toil};
 pub use march::State;
 pub use market::{Good, Market};
 pub use news::{Event, What};
@@ -305,8 +305,10 @@ pub struct Sim {
     /// Spies, and where hosts were seen last. Saves from before the fog have none.
     pub watch: Watch,
     /// The realms led by somebody at a screen. The computer leads the others.
-    /// Saves from before 0.1.8 have none, and there it was always the first. Anything new goes after this.
+    /// Saves from before 0.1.8 have none, and there it was always the first.
     pub played: Vec<u8>,
+    /// Who marches hard, and who has to rest. Saves up to 0.1.8 have none. Anything new goes after this.
+    pub toil: Toil,
     #[serde(skip)]
     pub lords: Vec<lords::Lord>,
     #[serde(skip)]

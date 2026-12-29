@@ -262,3 +262,83 @@ fn large_hosts_march_as_fast_as_small_ones_but_wait_for_stragglers() {
     assert!((l[1] / l[0] - 1.0).abs() < 0.05 && (l[2] / l[0] - 1.0).abs() < 0.05);
     assert!(l[3] < 7.0 && l[4] < 7.0);
 }
+
+/// One of ours pursues a rival who is on the way to a far village, well ahead on the same road.
+fn chase(haste: bool, food: f32) -> (Sim, u32, u32) {
+    let mut s = Sim::new(11, Rivals::Neighbourly);
+    let (a, b) = (s.hosts.iter().find(|h| h.realm == PLAYER).unwrap().id, s.hosts.iter().find(|h| h.realm != PLAYER).unwrap().id);
+    let c = s.villages.iter().find(|v| v.realm == PLAYER).unwrap().c;
+    let to = s.villages.iter().map(|v| v.c).filter(|v| (250.0..500.0).contains(&(*v - c).length())).max_by(|a, b| (*a - c).length().total_cmp(&(*b - c).length())).unwrap();
+    let way = s.world.path(&mut s.search, c, to, false).unwrap();
+    let ahead = *way.iter().rev().find(|p| (**p - c).length() > 90.0).unwrap();
+    for (h, at) in [(a, c), (b, ahead)] {
+        for p in s.host(h).unwrap().members.clone().into_iter().chain([s.host(h).unwrap().captain]) {
+            let q = s.pm(p);
+            (q.pos, q.prev, q.inside) = (at, at, false);
+            q.path.clear();
+        }
+        let h = s.host_mut(h).unwrap();
+        (h.pos, h.food, h.posture, h.think) = (at, food, Posture::Firm, 9999.0);
+        h.trail.clear();
+        h.path.clear();
+    }
+    assert_eq!(s.obey(PLAYER, Command::Force(a, haste)), Answer::Done);
+    assert_eq!(s.obey(PLAYER, Command::Force(b, true)), Answer::No, "not ours to command");
+    s.order(b, Order::Go(to));
+    s.order(a, Order::Attack(b));
+    (s, a, b)
+}
+
+#[test]
+fn a_forced_march_catches_up_and_makes_hungry() {
+    let l: Vec<(f32, f32)> = [false, true].into_iter().map(|haste| {
+        let (mut s, a, b) = chase(haste, 500.0);
+        run(&mut s, 5);
+        let gap = |s: &Sim| (s.host(a).unwrap().pos - s.host(b).unwrap().pos).length();
+        let (was, food) = (gap(&s), s.host(a).unwrap().food);
+        // Whoever is pursued cannot do the same.
+        s.toil.forced.insert(b);
+        assert!(s.hurries(s.host(a).unwrap()) == haste && !s.hurries(s.host(b).unwrap()));
+        assert_eq!(s.host(a).unwrap().describe(&s).contains("forced march"), haste);
+        run(&mut s, 45);
+        (was - gap(&s), food - s.host(a).unwrap().food)
+    }).collect();
+    println!("closer by {:.0} m and {:.0} m, ate {:.1} and {:.1}", l[0].0, l[1].0, l[0].1, l[1].1);
+    assert!(l[1].0 > l[0].0 + 25.0);
+    // Meals are counted by the second.
+    assert!((2.6..3.5).contains(&(l[1].1 / l[0].1)));
+    // Not on the last of the food, and it is still set after loading.
+    let (mut s, a, _) = chase(true, 9.0);
+    run(&mut s, 5);
+    assert!(!s.hurries(s.host(a).unwrap()) && s.host(a).unwrap().describe(&s).contains("Too little food"));
+    assert!(decode(&encode(&s).unwrap()).unwrap().toil.forced.contains(&a));
+    s.disband(a);
+    assert!(!s.toil.forced.contains(&a));
+}
+
+#[test]
+fn a_beaten_captain_rests_before_leading_again() {
+    let mut seen = 0;
+    for seed in [3, 7, 11, 23] {
+        let (mut s, a, b) = meeting_in(seed, Rivals::Neighbourly, Posture::Fierce, 24, 9);
+        let (cap, v) = (s.host(b).unwrap().captain, s.p(s.host(b).unwrap().captain).village as usize);
+        s.order(a, Order::Attack(b));
+        if !(0..200).any(|_| { run(&mut s, 1); s.host(b).is_none() }) || s.p(cap).dead.is_some() {
+            continue;
+        }
+        seen += 1;
+        assert!(s.resting(cap).is_some_and(|d| d > 1.9));
+        let mut s = decode(&encode(&s).unwrap()).unwrap();
+        // The best there is, and in good health, but not yet.
+        s.skills.insert(cap, vec![1.0; 4]);
+        let named = |s: &mut Sim| {
+            let p = s.pm(cap);
+            (p.health, p.skill, p.host) = (100.0, 1.0, None);
+            s.raise_captain(v, 2).map(|h| s.host(h).unwrap().captain)
+        };
+        assert!(named(&mut s).is_some_and(|c| c != cap));
+        s.day += 2.1;
+        assert!(s.resting(cap).is_none() && (s.p(cap).age(s.day) >= 52.0 || named(&mut s) == Some(cap)));
+    }
+    assert!(seen > 0, "no captain lived to tell of it");
+}

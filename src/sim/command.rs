@@ -6,6 +6,8 @@ use super::*;
 pub enum Command {
     March(u32, Order),
     Bearing(u32, Posture),
+    /// March hard whenever this host pursues another, or no longer.
+    Force(u32, bool),
     /// Begin on a wall round a village, or stop building.
     Wall(u16, bool),
     /// The smith goes back to tools and household wares.
@@ -33,6 +35,8 @@ impl Sim {
         match c {
             Command::March(h, o) if own_host(self, h) => return if self.order(h, o) { Answer::Done } else { Answer::No },
             Command::Bearing(h, p) if own_host(self, h) => self.host_mut(h).unwrap().posture = p,
+            Command::Force(h, true) if own_host(self, h) => { self.toil.forced.insert(h); }
+            Command::Force(h, false) if own_host(self, h) => { self.toil.forced.remove(&h); }
             Command::Wall(v, on) if own_village(self, v) => self.set_guard(v as usize, on),
             Command::RestSmith(v) if own_village(self, v) => self.craft.towns[v as usize].order = None,
             Command::Captain(v, call) if own_village(self, v) && self.loyal(v as usize) && self.captains(realm) < self.captain_limit(realm) => {
