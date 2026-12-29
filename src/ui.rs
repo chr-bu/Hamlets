@@ -1845,8 +1845,11 @@ mod tests {
         let of = |s: &Sim, r: u8| s.villages.iter().position(|v| v.realm == r).unwrap();
         let red = |s: &Sim| Sel::Village(of(s, 2));
         let inside = ["children", "away with a captain", "Timber", "Silver", "Trades most", "ouses"];
-        let l = show(new(), &red);
-        assert!(l.contains("97 people|A spy could tell you more.") && l.contains("Whom they look to") && inside.iter().all(|w| !l.contains(w)), "{l}");
+        // The same seed gives a slightly different land on another system.
+        let s = new();
+        let n = s.villages[of(&s, 2)].folk.len();
+        let l = show(s, &red);
+        assert!(l.contains(&format!("{n} people|A spy could tell you more.")) && l.contains("Whom they look to") && inside.iter().all(|w| !l.contains(w)), "{l}");
         // Its barn, and those who are away with the host, give nothing away either.
         let l = show(new(), &|s| Sel::House(*s.villages[of(s, 2)].buildings.iter().find(|&&b| s.buildings[b as usize].kind == BKind::Barn).unwrap()));
         assert!(l.contains("could tell you what is in there") && !l.contains("put by"), "{l}");
