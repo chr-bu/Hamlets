@@ -5,6 +5,10 @@ What has changed in each release of Warlords, newest first. The downloads are on
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.1.8 (2026-12-29)
+
 ### Added
 - Click the name above a captain or one of your spies to select them, as with the names of villages. Names in the same place are stacked, so that none is hidden behind another.
 - Click a gravestone to see who lies there.
@@ -13,11 +17,12 @@ What has changed in each release of Warlords, newest first. The downloads are on
 ### Changed
 - Villages bury their dead in a burial ground on the outskirts, outside the houses and the wall. They choose the place when they first need one, and open another when it is full. Graves on the green in older saves are moved there.
 - A walled village that stands by its lord no longer puts up with a firm or fierce host of another lord inside its walls. The people ask it to leave, and take up arms if it is still there a quarter of a day later. Gentle guests may stay.
+- Saves from earlier versions still open. Lands saved with 0.1.8 do not open in earlier versions.
 
 ### Fixed
 - Hosts of more than about forty people no longer crawl along at a third of the speed of others. The captain kept waiting for the end of the column, although everybody was in their place. Real stragglers are still waited for.
 - After 35 deaths in a village, new graves lay on top of old ones and were not shown.
-- A firm captain who is already inside such a village now says what can be done there: be gentle, be fierce, or leave. "Win them over" no longer claims that a host inside the walls will be turned away at the gates.
+- A firm captain who is already inside a walled village that stands by its lord now says what can be done there: be gentle, be fierce, or leave. "Win them over" no longer claims that a host inside the walls will be turned away at the gates.
 - The bell for weddings and for villages that change hands no longer stays silent when something else happens at the same moment.
 
 ## 0.1.7 (2026-12-27)
