@@ -79,6 +79,7 @@ pub fn decode(b: &[u8]) -> Result<Sim, String> {
         s.open_market();
     }
     s.move_graves();
+    s.find_lost_captains();
     s.buildings_dirty = true;
     s.craft.stale = true;
     Ok(s)

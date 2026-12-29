@@ -77,7 +77,36 @@ impl Sim {
     }
     /// Fit to take command.
     pub fn fit_to_lead(&self, id: Pid) -> bool {
-        self.p(id).health >= 60.0 && self.p(id).dead.is_none() && self.p(id).host.is_none()
+        self.p(id).health >= 60.0 && self.p(id).dead.is_none() && self.p(id).host.is_none() && self.resting(id).is_none()
+    }
+    /// What keeps a captain of the retinue from taking command.
+    pub fn ailment(&self, id: Pid) -> Option<String> {
+        if self.p(id).health < 60.0 {
+            return Some("healing from wounds".into());
+        }
+        self.resting(id).map(|d| format!("getting over a lost battle, {} to go", if d > 1.0 { "less than two days" } else { "less than a day" }))
+    }
+    /// Up to 0.1.9 captains who lost their host in battle were forgotten. The Chronicle still knows them.
+    pub fn find_lost_captains(&mut self) {
+        let first = self.first();
+        let mut lost = vec![];
+        for e in self.events.iter().filter(|e| e.what == What::Clash && e.heard.concerns(first)) {
+            let Some((_, name)) = e.text.split_once(" drove off ") else { continue };
+            // One of the two was ours, and it was not the one who won.
+            if e.who.is_none_or(|w| self.realm_of(w) == first) {
+                continue;
+            }
+            let led = |p: &Person| p.log.iter().any(|l| l.0 <= e.day && ["Was named a captain", "Took up the captain", "Took command"].iter().any(|t| l.1.starts_with(t)));
+            lost.extend(self.live.iter().copied().filter(|&i| {
+                let p = self.p(i);
+                p.host.is_none() && self.realm_of(i) == first && !self.waits(i) && self.spy(i).is_none() && p.full() == name.trim_end_matches('.') && led(p)
+            }));
+        }
+        for p in lost {
+            if !self.waits(p) {
+                self.saga.waiting.push(p);
+            }
+        }
     }
     /// Called while the captain is still in command.
     pub(super) fn enrol(&mut self, id: Pid, end: End) {

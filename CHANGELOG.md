@@ -5,7 +5,8 @@ What has changed in each release of Warlords, newest first. The downloads are on
 
 ## Unreleased
 
-Nothing yet.
+### Fixed
+- Your captains no longer vanish from the retinue when their host is beaten. They are listed there as resting at home, with what ails them and for how long, the Chronicle tells when they are ready, and you call on them again from a loyal village. They also sail on with you. Saves bring back those who were lost, as far as the Chronicle remembers them.
 
 ## 0.1.9 (2026-12-29)
 

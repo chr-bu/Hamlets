@@ -153,6 +153,17 @@ impl Sim {
     pub fn resting(&self, id: Pid) -> Option<f32> {
         self.toil.beaten.get(&id).map(|d| d + REST - self.day).filter(|d| *d > 0.0)
     }
+    /// Those who have rested long enough can lead again. Those of the player say so, once their wounds have healed too.
+    fn rested(&mut self) {
+        let up: Vec<Pid> = self.toil.beaten.keys().copied().filter(|&p| self.resting(p).is_none() && (!self.waits(p) || self.p(p).health >= 60.0)).collect();
+        for p in up {
+            self.toil.beaten.remove(&p);
+            if self.waits(p) && self.fit_to_lead(p) {
+                let (n, at) = (self.p(p).full(), self.p(p).pos);
+                self.whisper(What::Rule, at, Some(p), self.first(), format!("{n} is rested, and ready to lead again."));
+            }
+        }
+    }
     pub fn host(&self, id: u32) -> Option<&Host> {
         self.hosts.iter().find(|h| h.id == id)
     }
@@ -350,6 +361,7 @@ impl Sim {
         }
         // Nobody is ever out of the game: friends always gather again.
         if self.ticks % 400 == 0 {
+            self.rested();
             for realm in self.played.clone().into_iter().filter(|&r| self.captains(r) == 0).collect::<Vec<_>>() {
                 let v = (0..self.villages.len()).max_by(|&a, &b| {
                     let s = |v: usize| self.villages[v].hearts[realm as usize] + if self.villages[v].realm == realm { 200.0 } else if self.villages[v].realm == 0 { 60.0 } else { 0.0 };
@@ -1051,8 +1063,11 @@ impl Sim {
             self.learn(beaten, Knack::Battle, 0.04);
             if self.host(lid).unwrap().regular() && self.p(beaten).dead.is_none() {
                 let day = self.day;
-                self.toil.beaten.retain(|_, d| day - *d < REST);
                 self.toil.beaten.insert(beaten, day);
+                // They stay in the retinue, to be called again.
+                if lr == self.first() && !self.waits(beaten) {
+                    self.saga.waiting.push(beaten);
+                }
                 self.pm(beaten).remember(day, format!("Was beaten by {cn}, and has to rest before leading again."));
             }
             self.disband(lid);

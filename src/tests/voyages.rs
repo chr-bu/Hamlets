@@ -121,3 +121,36 @@ fn peace_after_a_victory_holds() {
     assert!(mine.iter().all(|&v| s.villages[v].realm == PLAYER));
     assert!(s.lords.iter().all(|l| l.plans.is_empty()) && !told(&s, "means to march"));
 }
+
+#[test]
+fn a_beaten_captain_stays_in_the_retinue() {
+    let mut seen = 0;
+    for seed in [3, 7, 11, 23] {
+        let (mut s, a, b) = meeting_in(seed, Rivals::Neighbourly, Posture::Fierce, 9, 24);
+        let cap = s.host(a).unwrap().captain;
+        let v = s.p(cap).village as usize;
+        s.order(a, Order::Attack(b));
+        if !(0..200).any(|_| { run(&mut s, 1); s.host(a).is_none() }) || s.p(cap).dead.is_some() {
+            continue;
+        }
+        seen += 1;
+        assert_eq!(s.saga.waiting.iter().filter(|&&w| w == cap).count(), 1);
+        s.pm(cap).health = 100.0;
+        assert!(!s.fit_to_lead(cap) && s.ailment(cap).unwrap().contains("lost battle") && s.call_up(cap, v).is_none());
+        let (go, stay) = s.retinue();
+        assert!(go.contains(&cap) || stay.contains(&cap));
+        // A save from when they were forgotten finds them again, and only them.
+        s.saga.waiting.clear();
+        let mut s = decode(&encode(&s).unwrap()).unwrap();
+        assert_eq!(s.saga.waiting, [cap]);
+        s.toil.beaten.values_mut().for_each(|d| *d -= 2.1);
+        // Not before their wounds have healed as well.
+        s.pm(cap).health = 30.0;
+        run(&mut s, 21);
+        assert!(!told(&s, "ready to lead again") && s.ailment(cap).unwrap().contains("wounds"));
+        s.pm(cap).health = 100.0;
+        run(&mut s, 21);
+        assert!(told(&s, "ready to lead again") && s.ailment(cap).is_none());
+    }
+    assert!(seen > 0, "no captain lived to tell of it");
+}

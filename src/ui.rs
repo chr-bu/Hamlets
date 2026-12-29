@@ -193,12 +193,24 @@ fn retinue(ui: &mut egui::Ui, g: &mut Game, next: &mut Option<Sel>) {
         for h in s.banners(g.me) {
             one(ui, h.captain);
         }
-        if !s.saga.waiting.is_empty() {
+        let (ready, unfit): (Vec<Pid>, Vec<Pid>) = s.saga.waiting.iter().partition(|&&c| s.fit_to_lead(c));
+        if !ready.is_empty() {
             head(ui, "Waiting for your call");
-            for &c in &s.saga.waiting {
+            for c in ready {
                 one(ui, c);
             }
             ui.label(RichText::new("Call them from a village that is loyal to you.").small().color(DIM));
+        }
+        if !unfit.is_empty() {
+            head(ui, "Resting at home");
+            for c in unfit {
+                one(ui, c);
+                if let Some(a) = s.ailment(c) {
+                    let mut a = a + ".";
+                    a[..1].make_ascii_uppercase();
+                    ui.label(RichText::new(a).small().color(GOLD));
+                }
+            }
         }
         if !s.watch.spies.is_empty() {
             head(ui, "Spies");
@@ -743,7 +755,7 @@ fn village(ui: &mut egui::Ui, g: &mut Game, v: usize, next: &mut Option<Sel>) {
         let ready = have < lim && s.loyal(v);
         let mut call = None;
         for &c in &s.saga.waiting {
-            let hurt = if s.fit_to_lead(c) { "" } else { ", recovering" };
+            let hurt = if s.fit_to_lead(c) { "" } else { ", resting" };
             if ui.add_enabled(ready && s.fit_to_lead(c), egui::Button::new(format!("Call on {}, {}{hurt}", s.p(c).name, s.repute(c)))).on_disabled_hover_text("Every second village that is loyal to you gives room for another captain.").clicked() {
                 call = Some(c);
             }
@@ -1789,6 +1801,28 @@ mod tests {
         let (a, b, _) = *g.names.iter().find(|x| x.2 == Sel::Person(rival)).unwrap();
         g.right_click((a + b) * 0.5);
         assert_eq!(g.sim.host(ours).unwrap().order, Order::Attack(theirs));
+    }
+
+    #[test]
+    fn the_retinue_tells_who_is_resting() {
+        let (ctx, mut g) = game();
+        let home = g.sim.villages.iter().position(|v| v.realm == PLAYER).unwrap();
+        let l: Vec<Pid> = g.sim.villages[home].folk.iter().copied().filter(|&p| g.sim.p(p).host.is_none() && g.sim.p(p).age(g.sim.day) > 20.0).take(3).collect();
+        g.sim.saga.waiting = l.clone();
+        let day = g.sim.day;
+        g.sim.toil.beaten.insert(l[1], day);
+        for (p, health) in [(l[0], 100.0), (l[1], 100.0), (l[2], 40.0)] {
+            g.sim.pm(p).health = health;
+        }
+        g.sel = Sel::Retinue;
+        // The panel takes a few frames to grow to its full height.
+        for _ in 0..5 {
+            pass(&ctx, &mut g, vec![]);
+        }
+        let seen: Vec<String> = pass(&ctx, &mut g, vec![]).into_iter().map(|s| s.0).collect();
+        let at = |t: &str| seen.iter().position(|s| s == t).unwrap_or_else(|| panic!("no '{t}' in {seen:?}"));
+        assert!(at("Waiting for your call") < at(&g.sim.p(l[0]).full()) && at(&g.sim.p(l[0]).full()) < at("Resting at home"));
+        assert!(at("Getting over a lost battle, less than two days to go.") > at(&g.sim.p(l[1]).full()) && at("Healing from wounds.") > at(&g.sim.p(l[2]).full()));
     }
 
     /// On a very wide screen everything stays in the middle 3:2, on a laptop it uses the full width, and nothing covers anything else.
