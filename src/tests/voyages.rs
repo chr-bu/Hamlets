@@ -154,3 +154,37 @@ fn a_beaten_captain_stays_in_the_retinue() {
     }
     assert!(seen > 0, "no captain lived to tell of it");
 }
+
+/// The map in the corner belongs to the land that is left, and is thrown away in the frame that still shows it.
+/// Needs a graphics card, or a program that stands in for one.
+#[test]
+fn sailing_on_can_be_drawn() {
+    let inst = crate::gfx::wgpu_instance();
+    if inst.enumerate_adapters(wgpu::Backends::all()).is_empty() {
+        return println!("no graphics card, nothing drawn");
+    }
+    let (mut gpu, _) = crate::gfx::Gpu::new(&inst, None);
+    let mut g = Game::new(Sim::new(7, Rivals::None));
+    (g.size, g.mode, g.paused) = (vec2(1200.0, 800.0), Mode::Play, true);
+    let ctx = egui::Context::default();
+    crate::ui::setup(&ctx);
+    for k in 0..8 {
+        g.update(0.02);
+        crate::app::prepare(&mut g, &mut gpu, 0.02);
+        let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0))), ..Default::default() };
+        let out = ctx.run(input, |c| {
+            crate::ui::draw(c, &mut g);
+            match k {
+                2 => g.plan_voyage(),
+                // As the button does, but without touching the player's saves.
+                5 => g.sail(),
+                _ => {}
+            }
+        });
+        let jobs = ctx.tessellate(out.shapes, 1.0);
+        crate::app::prepare(&mut g, &mut gpu, 0.0);
+        let sc = crate::app::picture(&mut g, (600, 400), 0.02);
+        gpu.save_png(&sc, (1200, 800), Some((jobs, out.textures_delta, 1.0)), "");
+    }
+    assert!(g.sim.saga.isles.len() == 1 && g.voyage.is_none());
+}

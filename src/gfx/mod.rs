@@ -715,7 +715,7 @@ impl Gpu {
             post(&t.mips[k], &self.pipes.up, &t.up[k], wgpu::LoadOp::Load);
         }
         post(out, &self.pipes.last, &t.last, clear);
-        let mut extra = vec![];
+        let (mut extra, mut done) = (vec![], vec![]);
         if let Some((jobs, delta, ppp)) = ui {
             let sd = egui_wgpu::ScreenDescriptor { size_in_pixels: [size.0, size.1], pixels_per_point: ppp };
             for (id, d) in &delta.set {
@@ -729,12 +729,14 @@ impl Gpu {
                 });
                 self.egui.render(&mut p.forget_lifetime(), &jobs, &sd);
             }
-            for id in &delta.free {
-                self.egui.free_texture(id);
-            }
+            done = delta.free;
         }
         extra.push(enc.finish());
         self.queue.submit(extra);
+        // Only now: this picture may still show them.
+        for id in &done {
+            self.egui.free_texture(id);
+        }
     }
 
     /// Average time to draw a picture, in milliseconds, waiting for the graphics card each time.
