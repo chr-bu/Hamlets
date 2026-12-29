@@ -376,3 +376,46 @@ fn a_walled_village_puts_up_with_gentle_guests_only() {
         assert!(told(&s, "have taken up arms"));
     }
 }
+
+/// How long it takes to wall a village in, with everybody else at their usual work.
+#[test]
+fn days_to_wall_in() {
+    let l: Vec<(usize, f32, usize)> = [(7u32, 0usize), (7, 5), (23, 3), (42, 2)].into_par_iter().map(|(seed, v)| {
+        let mut s = Sim::new(seed, Rivals::None);
+        let from = s.day;
+        s.set_guard(v, true);
+        while !s.town(v).walled() && s.day < from + 14.0 {
+            run(&mut s, 5);
+        }
+        (s.town(v).wall.as_ref().unwrap().segs.len(), s.day - from, s.world.trees.iter().filter(|t| t.stump && t.t < 1e9 && (t.p - s.villages[v].c).length() < 115.0).count())
+    }).collect();
+    println!("stretches, days and stumps: {l:?}");
+    assert!(l.iter().all(|l| l.1 < 10.0), "{l:?}");
+}
+
+/// Woodcutters are seen at work whether the village needs timber or not, and poles come from trees.
+#[test]
+fn people_are_seen_chopping_wood() {
+    let mut s = Sim::new(7, Rivals::None);
+    let v = 0;
+    s.set_guard(v, true);
+    let (mut chop, mut split, mut fell, mut hauled) = (0, 0, 0, 0);
+    for k in 0..400 {
+        // First with an empty store, then with a full one.
+        s.villages[v].wood = if k < 200 { 20.0 } else { 190.0 };
+        run(&mut s, 1);
+        let at = |kind: Kind| s.villages[v].folk.iter().filter(|&&p| s.p(p).task.kind == kind && s.p(p).task.doing).count();
+        chop += at(Kind::Chop);
+        split += at(Kind::Split);
+        fell += at(Kind::Fell);
+        hauled += s.villages[v].folk.iter().filter(|&&p| s.p(p).carry == Item::Poles).count();
+        for &p in s.villages[v].folk.iter().filter(|&&p| s.p(p).task.kind == Kind::Fell && s.p(p).task.doing) {
+            let t = &s.world.trees[s.p(p).task.r as usize];
+            assert!((t.p - s.p(p).pos).length() < 4.0, "nowhere near the tree");
+        }
+    }
+    println!("seconds spent felling {chop}, splitting {split}, felling for poles {fell}, carrying poles {hauled}");
+    assert!(chop > 20 && split > 20 && fell > 20 && hauled > 20);
+    // A save from the middle of it opens again.
+    assert!(decode(&encode(&s).unwrap()).is_ok());
+}

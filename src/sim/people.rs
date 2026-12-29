@@ -197,9 +197,16 @@ impl Sim {
         };
         match k {
             Kind::Sleep | Kind::Eat | Kind::Rest | Kind::Visit | Kind::Shelter => self.pm(id).inside = true,
-            Kind::Chop => {
-                let t = self.world.trees[r as usize].p;
-                face(self, t);
+            Kind::Chop | Kind::Fell => {
+                if let Some(t) = self.world.trees.get(r as usize).map(|t| t.p) {
+                    face(self, t);
+                }
+            }
+            Kind::Split => {
+                let me = self.p(id).pos;
+                if let Some(b) = self.blocks(v).into_iter().min_by(|a, b| (*a - me).length().total_cmp(&(*b - me).length())) {
+                    face(self, b);
+                }
             }
             Kind::Hunt | Kind::Watch | Kind::Feed => {
                 if let Some(a) = self.wild.get(r) {
@@ -416,7 +423,7 @@ impl Sim {
                 match it {
                     Item::Sheaf => vil.food += 5.5 * gain * richer,
                     Item::Ore => self.craft.towns[v].iron = (self.craft.towns[v].iron + 1.5 * gain).min(120.0),
-                    Item::Stone => self.craft.towns[v].stone += 5.0 * gain,
+                    Item::Poles => self.craft.towns[v].poles += 4.0 * gain,
                     Item::FishBasket => vil.food += 4.0 * gain,
                     Item::Game => vil.food += 13.0,
                     Item::Boar => vil.food += 15.0,
@@ -437,7 +444,17 @@ impl Sim {
                 }
             }
             Kind::Dig => self.pm(id).carry = Item::Ore,
-            Kind::Quarry => self.pm(id).carry = Item::Stone,
+            Kind::Fell => {
+                let me = self.p(id).pos;
+                // Where there are no trees left the poles come from further off.
+                if let Some(t) = self.world.trees.get_mut(r as usize).filter(|t| !t.stump && (t.p - me).length() < 4.0) {
+                    (t.stump, t.t) = (true, day);
+                    let at = t.p;
+                    self.world.dirty_trees.push(r);
+                    self.startled.push(at);
+                }
+                self.pm(id).carry = Item::Poles;
+            }
             Kind::Raise => self.wall_done(id, v, r as usize, gain),
             Kind::Mill => {
                 if self.villages[v].food > 20.0 {
@@ -526,7 +543,7 @@ impl Sim {
             bed = bed.max(22.6);
         }
         if p.carry != Item::None && p.carry != Item::Cart {
-            let site = if p.carry == Item::Stone { self.wall_site(v) } else { None };
+            let site = if p.carry == Item::Poles { self.wall_site(v) } else { None };
             let to = match self.building(v, if matches!(p.carry, Item::Log | Item::Ore) { BKind::Smithy } else { BKind::Barn }) {
                 _ if site.is_some() => site.unwrap(),
                 Some(b) => self.buildings[b as usize].door(),
@@ -694,17 +711,19 @@ impl Sim {
                 self.go(id, Kind::Mend, to, 14.0, 0)
             }
             Job::Woodcutter if self.villages[v].wood < 160.0 => {
-                let mut r = self.rng.clone();
-                let t = self.world.find_tree(me.lerp(c, 0.4), c, 110.0, day, &mut r);
-                self.rng = r;
-                match t {
-                    Some(t) if self.world.connected(c, self.world.trees[t as usize].p) => {
-                        let tp = self.world.trees[t as usize].p;
-                        let to = tp + (me - tp).normalize_or(Vec2::X) * 1.0;
-                        self.go(id, Kind::Chop, to, 15.0, t)
-                    }
-                    _ => self.leisure(id, v, 12.0),
+                match self.ripe_tree(id, v) {
+                    Some((t, to)) => self.go(id, Kind::Chop, to, 15.0, t),
+                    None => self.leisure(id, v, 12.0),
                 }
+            }
+            // With the store full there are still logs to split, most of the time.
+            Job::Woodcutter => {
+                let l = self.blocks(v);
+                if l.is_empty() || self.rng.chance(0.3) {
+                    return self.leisure(id, v, 12.0);
+                }
+                let to = l[id as usize % l.len()] + Vec2::from_angle(id as f32 * 2.4) * 0.8;
+                self.go(id, Kind::Split, to, 16.0, 0)
             }
             Job::Fisher => match self.villages[v].jetty {
                 Some((shore, d)) if self.world.connected(c, shore) => {
@@ -807,6 +826,22 @@ impl Sim {
             }
             _ => self.leisure(id, v, 12.0),
         }
+    }
+
+    /// A full-grown tree to fell, and where to stand for it.
+    pub(super) fn ripe_tree(&mut self, id: Pid, v: usize) -> Option<(u32, Vec2)> {
+        let (me, c) = (self.p(id).pos, self.villages[v].c);
+        let mut r = self.rng.clone();
+        let t = self.world.find_tree(me.lerp(c, 0.4), c, 110.0, self.day, &mut r);
+        self.rng = r;
+        let p = self.world.trees[t? as usize].p;
+        self.world.connected(c, p).then(|| (t.unwrap(), p + (me - p).normalize_or(Vec2::X)))
+    }
+    /// The chopping blocks, by the logs beside the smithy.
+    pub fn blocks(&self, v: usize) -> Vec<Vec2> {
+        let Some(b) = self.building(v, BKind::Smithy).map(|b| &self.buildings[b as usize]) else { return vec![] };
+        let side = vec2(b.dir.y, -b.dir.x);
+        [-1.9, 0.0, 1.9].into_iter().map(|k| b.p + side * 4.6 + b.dir * k).filter(|&p| self.world.walkable(p)).collect()
     }
 
     fn leisure(&mut self, id: Pid, v: usize, h: f32) {
@@ -948,11 +983,13 @@ impl Sim {
                 Item::SmallGame => "Bringing home something for the pot.".into(),
                 Item::Pelt => "Bringing home a wolfskin.".into(),
                 Item::Ore => "Carrying ore to the smithy.".into(),
-                Item::Stone => "Hauling stone for the wall.".into(),
+                Item::Poles => "Hauling poles for the palisade.".into(),
                 _ => "Carrying a sheaf to the barn.".into(),
             },
             (Kind::Chop, true) => "Off to the woods with an axe.".into(),
             (Kind::Chop, _) => "Felling a tree.".into(),
+            (Kind::Split, true) => "Going to split some logs.".into(),
+            (Kind::Split, _) => "Splitting logs for the fires.".into(),
             (Kind::Fish, true) => "Walking down to the shore.".into(),
             (Kind::Fish, _) => "Fishing from the shore.".into(),
             (Kind::Boat, _) => match (p.afloat, r) {
@@ -984,9 +1021,9 @@ impl Sim {
             },
             (Kind::Dig, true) => "Walking up to the mine.".into(),
             (Kind::Dig, _) => "Digging for iron.".into(),
-            (Kind::Quarry, true) => "Off to break stone for the wall.".into(),
-            (Kind::Quarry, _) => "Breaking stone for the wall.".into(),
-            (Kind::Raise, _) => "Laying stone on the village wall.".into(),
+            (Kind::Fell, true) => "Off to fell trees for the palisade.".into(),
+            (Kind::Fell, _) => "Felling a tree for the palisade.".into(),
+            (Kind::Raise, _) => "Setting poles in the village palisade.".into(),
             (Kind::Guard, true) => "Hurrying to the gate.".into(),
             (Kind::Guard, _) => "Keeping watch from the wall.".into(),
             (Kind::Mill, _) => "Grinding flour.".into(),

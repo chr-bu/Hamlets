@@ -252,7 +252,7 @@ impl Sim {
         own.iter().copied().filter(|&v| self.world.connected(h.pos, self.villages[v].c) && !self.outfaced(h, v)).max_by(|&a, &b| worth(a).total_cmp(&worth(b)))
     }
 
-    /// Walls for the villages that lie worst, as far as the lord can afford to have people breaking stone.
+    /// Walls for the villages that lie worst, as far as the lord can afford to have people felling and hauling.
     fn strongholds(&mut self, realm: u8, own: &[usize], danger: &[(f32, usize)], seats: usize) {
         if self.day < 4.0 {
             return;

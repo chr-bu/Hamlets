@@ -145,10 +145,10 @@ pub(super) fn people(pic: &mut View, d: &mut Decor, crew: &[(u32, Vec2)]) {
         match p.task.kind {
             Kind::Sow if p.task.doing && id % 9 < s.town(p.village as usize).has(Make::Ploughs) as u32 => add(M::Plough, under),
             Kind::Sow | Kind::Tend | Kind::Harvest => add(M::Hoe, under),
-            Kind::Dig | Kind::Quarry => add(M::Pick, under),
+            Kind::Dig => add(M::Pick, under),
             Kind::Guard => add(if s.town(p.village as usize).has(Make::Bows) > 0 { M::Bow } else { M::Spear }, under),
             Kind::Ready => add(if id % 3 == 0 { M::Axe } else { M::Spear }, under),
-            Kind::Chop => add(M::Axe, under),
+            Kind::Chop | Kind::Fell | Kind::Split => add(M::Axe, under),
             Kind::Fish | Kind::Angle => add(M::Rod, under),
             Kind::Herd => add(M::Crook, under),
             Kind::Hunt | Kind::Fetch => add(M::Bow, under),
@@ -157,9 +157,9 @@ pub(super) fn people(pic: &mut View, d: &mut Decor, crew: &[(u32, Vec2)]) {
         }
         match p.carry {
             Item::Sheaf => add(M::Sheaf, under),
-            Item::Log => add(M::LogLoad, under),
+            Item::Log | Item::Poles => add(M::LogLoad, under),
             Item::FishBasket => add(M::Basket, under),
-            Item::Sack | Item::Game | Item::SmallGame | Item::Boar | Item::Pelt | Item::Ore | Item::Stone => add(M::Sack, under),
+            Item::Sack | Item::Game | Item::SmallGame | Item::Boar | Item::Pelt | Item::Ore => add(M::Sack, under),
             Item::Cart => {
                 let mut j = i;
                 j.an = 0;
@@ -201,7 +201,7 @@ fn pose(s: &Sim, p: &Person, host: Option<&Host>, walking: bool, at_ram: bool) -
         13
     } else if walking && p.task.kind != Kind::Feast {
         match p.carry {
-            Item::Log | Item::Sheaf => 10,
+            Item::Log | Item::Poles | Item::Sheaf => 10,
             Item::Cart => 12,
             _ => 2,
         }
@@ -211,7 +211,7 @@ fn pose(s: &Sim, p: &Person, host: Option<&Host>, walking: bool, at_ram: bool) -
             _ if host.is_some_and(|h| h.besieging()) => 1,
             Kind::Guard if s.ticks < s.town(p.village as usize).siege + 100 && s.town(p.village as usize).siege > 0 => 14,
             Kind::Sow | Kind::Tend | Kind::Harvest | Kind::Herbs => 3,
-            Kind::Chop | Kind::Smith | Kind::Build | Kind::Dig | Kind::Quarry | Kind::Raise => 4,
+            Kind::Chop | Kind::Split | Kind::Smith | Kind::Build | Kind::Dig | Kind::Fell | Kind::Raise => 4,
             Kind::Mend if p.job != Job::Child => 4,
             Kind::Fish | Kind::Angle => 6,
             Kind::Hunt => 14,

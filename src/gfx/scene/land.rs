@@ -1,6 +1,9 @@
 //! The land and what is built on it.
 use super::*;
 
+/// How many seconds a felled tree is seen lying there.
+const LIES: f32 = 24.0;
+
 /// Trees in leaf, in blossom and bare, and what the wind takes off them.
 pub(super) fn trees(pic: &mut View, d: &Decor) {
     let (s, cam, eye, focus, day, y) = (pic.s, pic.cam, pic.eye, pic.focus, pic.s.day, pic.y);
@@ -20,6 +23,16 @@ pub(super) fn trees(pic: &mut View, d: &Decor) {
             }
             if q < pic.far(260.0) {
                 pic.put(M::Stump, plain(p, yaw, Vec3::splat(tr.size), 30));
+                // It topples away from the village, and lies there for a while.
+                let since = (day - tr.t) * DAY + pic.x.alpha * DT;
+                if (0.0..LIES).contains(&since) {
+                    let away = s.villages.iter().map(|v| tr.p - v.c).min_by(|a, b| a.length_squared().total_cmp(&b.length_squared())).unwrap_or(Vec2::X);
+                    let m = [M::Pine, M::Oak, M::Birch][tr.kind.min(2) as usize];
+                    let k = tr.size * (1.0 - sstep(LIES - 4.0, LIES, since));
+                    let mut i = plain(p + Vec3::Y * 0.25 * tr.size, away.x.atan2(away.y), Vec3::splat(k.max(0.01)), 37);
+                    i.ph = 1.45 * (since / 1.7).min(1.0).powf(2.4);
+                    pic.put(m, i);
+                }
             }
             continue;
         }
@@ -138,6 +151,11 @@ pub(super) fn buildings(pic: &mut View) {
             i.c2 = realm;
             pic.put(M::Pole, i);
         }
+        if bd.kind == BKind::Smithy && near && bd.built >= 1.0 {
+            for q in s.blocks(bd.village as usize) {
+                pic.put(M::Block, plain(pic.ground(q), q.x * 7.0, Vec3::ONE, 41));
+            }
+        }
         if bd.kind == BKind::Smithy && near {
             // What the smith has ready, on a rack beside the door.
             let town = s.town(bd.village as usize);
@@ -175,7 +193,7 @@ pub(super) fn buildings(pic: &mut View) {
     }
 }
 
-/// Walls and towers, and gates that swing.
+/// Palisades with a tower on either side of every gate, and gates that swing.
 pub(super) fn walls(pic: &mut View, d: &mut Decor) {
     let (s, eye, dt) = (pic.s, pic.eye, pic.dt);
     for (vi, (v, town)) in s.villages.iter().zip(&s.craft.towns).enumerate() {
@@ -184,8 +202,10 @@ pub(super) fn walls(pic: &mut View, d: &mut Decor) {
         if !pic.sees(pic.ground(v.c), 75.0) || (pic.ground(v.c) - eye).length() > 1300.0 {
             continue;
         }
-        if let Some(q) = town.pit.filter(|_| town.guard) {
-            pic.put(M::Rubble, plain(pic.ground(q), q.x, Vec3::ONE, 41));
+        if let Some(g) = wall.segs.iter().find(|g| g.part != Part::Gap && g.built < 1.0).filter(|_| town.guard && town.poles >= 1.0) {
+            // Poles that wait to be set.
+            let (q, d) = (g.within(3.6), g.dir());
+            pic.put(M::Poles, plain(pic.ground(q), d.x.atan2(d.y), Vec3::ONE, 41));
         }
         let realm = rgb(REALM_RGB[v.realm as usize]);
         let n = wall.segs.len();
@@ -205,11 +225,11 @@ pub(super) fn walls(pic: &mut View, d: &mut Decor) {
             let (yaw, len) = (d.x.atan2(d.y), (g.b - g.a).length());
             let (pa, pb) = (pic.ground(g.a), pic.ground(g.b));
             let up = |k: f32| 0.12 + 0.88 * k;
-            // Something solid stands wherever two stretches meet, and hides the step between them.
+            // A stout post stands wherever two stretches meet, and hides the step between them.
             let made = g.built.max(before.built);
             if made > 0.0 {
                 let gate = g.part == Part::Gate || before.part == Part::Gate;
-                let m = if gate || i % 6 == 0 { M::Tower } else { M::Pier };
+                let m = if gate { M::Tower } else { M::Pier };
                 pic.put(m, plain(pa, yaw, vec3(1.0, up(made), 1.0), 41));
                 if g.part == Part::Gate && g.built >= 1.0 {
                     let mut f = plain(pa + Vec3::Y * 4.6, -2.034, Vec3::splat(0.55), 41);

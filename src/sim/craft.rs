@@ -120,7 +120,7 @@ impl Wall {
         }
         odd
     }
-    /// Well inside, and not just grazing the stones.
+    /// Well inside, and not just grazing the stakes.
     pub fn deep(&self, p: Vec2) -> bool {
         self.encloses(p) && self.segs.iter().all(|s| {
             let d = s.b - s.a;
@@ -136,7 +136,7 @@ impl Wall {
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Town {
     pub iron: f32,
-    pub stone: f32,
+    pub poles: f32,
     pub order: Option<Make>,
     pub work: f32,
     pub stock: Vec<u16>, // by Make; may be shorter than there are kinds
@@ -452,12 +452,12 @@ impl Sim {
         if on && self.town(v).wall.is_none() {
             let w = self.lay_wall(v);
             self.craft.towns[v].wall = Some(w);
-            self.craft.towns[v].pit = self.stone_site(v);
+            self.craft.towns[v].pit = self.far_wood(v);
         }
         self.tell(What::Work, c, None, &[realm], if on { format!("{n} has begun to raise walls.") } else { format!("{n} has stopped work on its walls.") });
     }
 
-    fn stone_site(&self, v: usize) -> Option<Vec2> {
+    fn far_wood(&self, v: usize) -> Option<Vec2> {
         let c = self.villages[v].c;
         let w = &self.world;
         let mut best: Option<(f32, Vec2)> = None;
@@ -581,7 +581,7 @@ impl Sim {
         Wall { segs, gate: 1.0 }
     }
 
-    /// Lay a course of stone on one stretch of wall.
+    /// Set some more poles in one stretch of the palisade.
     pub(super) fn raise_wall(&mut self, v: usize, i: usize, k: f32) {
         let Some(s) = self.craft.towns[v].wall.as_mut().and_then(|w| w.segs.get_mut(i)) else { return };
         if s.built >= 1.0 || s.part == Part::Gap {
@@ -631,10 +631,15 @@ impl Sim {
         };
         let Some(i) = site else { return false };
         let at = w.segs[i].within(2.6);
-        if !mend && t.stone < 1.0 {
-            let Some(p) = t.pit else { return false };
-            let to = self.around(p, 0.5, 4.0);
-            self.go(id, Kind::Quarry, to, 9.0, 0);
+        if !mend && t.poles < 1.0 {
+            let pit = t.pit;
+            if let Some((t, to)) = self.ripe_tree(id, v) {
+                self.go(id, Kind::Fell, to, 11.0, t);
+            } else {
+                let Some(p) = pit else { return false };
+                let to = self.around(p, 0.5, 4.0);
+                self.go(id, Kind::Fell, to, 11.0, u32::MAX);
+            }
         } else {
             let to = self.around(at, 0.0, 1.8);
             self.go(id, Kind::Raise, to, 8.0, i as u32);
@@ -649,10 +654,10 @@ impl Sim {
             w.gate = (w.gate + 0.12 * gain).min(1.0);
             return;
         }
-        if t.stone < 1.0 || w.segs.get(i).is_none_or(|s| s.built >= 1.0) {
+        if t.poles < 1.0 || w.segs.get(i).is_none_or(|s| s.built >= 1.0) {
             return;
         }
-        t.stone -= 1.0;
+        t.poles -= 1.0;
         if w.segs[i].part == Part::Gate {
             self.villages[v].wood = (self.villages[v].wood - 1.5).max(0.0);
         }

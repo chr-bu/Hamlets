@@ -79,11 +79,11 @@ impl Trait {
 pub enum Kind {
     Idle, Sleep, Eat, Rest, Sow, Tend, Harvest, Haul, Chop, Fish, Boat, Herd, Hunt, Smith, Mill, Build, Mend,
     Trade, TradeHome, Keep, Herbs, Talk, Stroll, Sit, Play, Tale, Visit, Feast, Mourn, March, Fight, Limp, Move,
-    Fetch, Watch, Feed, Angle, Dig, Quarry, Raise, Guard, Spy, Shelter, Ready, // new kinds go last, so that older saves still load
+    Fetch, Watch, Feed, Angle, Dig, Fell, Raise, Guard, Spy, Shelter, Ready, Split, // new kinds go last, so that older saves still load
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
-pub enum Item { None, Sheaf, Log, FishBasket, Sack, Game, Herbs, Cart, SmallGame, Boar, Pelt, Ore, Stone }
+pub enum Item { None, Sheaf, Log, FishBasket, Sack, Game, Herbs, Cart, SmallGame, Boar, Pelt, Ore, Poles }
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Task {

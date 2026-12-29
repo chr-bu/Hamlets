@@ -62,7 +62,7 @@ models!(
     Grave, Fence, Tent, Bench, Crop, Stook, Rock, Pole,
     OakTiny, BirchTiny, Bush,
     Hind, Boar, Fox, Wolf, Bear, Hare, Hen, Duck, Heron, Eagle, Gull, Fish, Seal, Dolphin, Whale, Arrow,
-    Sword, Pick, Plough, Rack, RackBow, RackSword, Mine, Rubble, Wall, Pier, Tower, Gate, Leaf, Monument, Statue, Ram
+    Sword, Pick, Plough, Rack, RackBow, RackSword, Mine, Poles, Wall, Pier, Tower, Gate, Leaf, Monument, Statue, Ram, Block
 );
 
 #[derive(Default)]
@@ -75,6 +75,8 @@ pub struct B {
 
 type C = [u8; 3];
 const WOOD: C = [112, 80, 52];
+const BARK: C = [116, 88, 62];
+const CUT: C = [208, 172, 122];
 const DARK: C = [72, 50, 34];
 const STONE: C = [142, 138, 130];
 const IRON: C = [120, 124, 130];
@@ -789,58 +791,86 @@ pub fn build(m: M) -> B {
             b.blob(vec3(0.0, 0.64, 3.3), vec3(0.34, 0.2, 0.46), 0.3, 1, 8, [92, 62, 50], [150, 98, 74]);
             b.blob(vec3(1.9, 0.1, 2.3), vec3(0.8, 0.55, 0.7), 0.3, 1, 9, [92, 62, 50], [150, 98, 74]);
         }
-        M::Rubble => {
+        M::Poles => {
             b.on(BODY, OWN);
-            for (k, (x, z, r)) in [(0.0f32, 0.0f32, 1.0f32), (1.3, 0.5, 0.65), (-1.2, 0.7, 0.75), (0.4, 1.4, 0.45), (-0.5, -1.2, 0.8)].into_iter().enumerate() {
-                b.blob(vec3(x, r * 0.3, z), vec3(r, r * 0.8, r * 0.9), 0.25, 1, k as u32 + 20, [112, 108, 100], [180, 174, 160]);
+            for (k, (x, y)) in [(-0.45f32, 0.15f32), (-0.1, 0.15), (0.25, 0.15), (-0.28, 0.44), (0.08, 0.44), (-0.1, 0.73)].into_iter().enumerate() {
+                let z = (hash2(k as i32, 1, 9) - 0.5) * 0.4;
+                b.tube(vec3(x, y, z - 1.7), vec3(x, y, z + 1.6), 0.17, 0.15, 7, BARK, shade(BARK, 1.15));
+                b.tube(vec3(x, y, z + 1.6), vec3(x, y, z + 2.0), 0.15, 0.02, 7, CUT, CUT);
             }
-            for (x, y, z) in [(2.3f32, 0.2f32, -0.6f32), (2.3, 0.2, 0.1), (2.3, 0.6, -0.3), (2.9, 0.2, -0.3)] {
-                b.bx(vec3(x, y, z), vec3(0.28, 0.2, 0.3), [172, 166, 152]);
+        }
+        M::Block => {
+            b.on(BODY, OWN).tube(vec3(0.0, -0.1, 0.0), vec3(0.0, 0.42, 0.0), 0.27, 0.25, 9, BARK, CUT);
+            b.tube(vec3(0.0, 0.42, 0.0), vec3(0.0, 0.7, 0.0), 0.1, 0.1, 6, BARK, CUT);
+            for (k, (x, z, a)) in [(0.45f32, 0.2f32, 0.5f32), (0.5, -0.15, 2.1), (-0.42, 0.3, 1.2), (-0.35, -0.4, 0.2), (0.1, 0.52, 2.7), (0.62, 0.05, 1.5)].into_iter().enumerate() {
+                let y = if k == 5 { 0.17 } else { 0.06 };
+                b.boxr(vec3(x, y, z), vec3(0.055, 0.05, 0.17), Mat3::from_rotation_y(a), if k % 2 == 0 { CUT } else { shade(CUT, 0.82) });
             }
         }
         M::Wall => {
             // One long along z, outside towards +x; stretched to its length and to how far it is built.
-            b.on(BODY, OWN).bx(vec3(0.0, -1.1, 0.0), vec3(0.72, 1.5, 0.5), shade(STONE, 0.82));
-            b.bx(vec3(0.0, 1.6, 0.0), vec3(0.58, 1.3, 0.5), [150, 146, 136]);
-            b.bx(vec3(0.42, 3.2, 0.0), vec3(0.16, 0.35, 0.5), [150, 146, 136]);
-            for z in [-0.36f32, -0.12, 0.12, 0.36] {
-                b.bx(vec3(0.42, 3.75, z), vec3(0.16, 0.24, 0.07), [164, 160, 149]);
+            // Made in metres first, so that the stakes come out round at the usual length.
+            const LONG: f32 = 5.6;
+            const STAKES: usize = 14;
+            let from = b.v.len();
+            b.on(BODY, OWN);
+            for k in 0..STAKES {
+                let (r, q) = (hash2(k as i32, 3, 5), hash2(k as i32, 7, 5));
+                let z = ((k as f32 + 0.5) / STAKES as f32 - 0.5) * LONG;
+                let (x, top, c) = ((q - 0.5) * 0.09, 3.0 + r * 0.32, shade(BARK, 0.88 + q * 0.34));
+                b.tube(vec3(x, -2.6, z), vec3(x, top, z), 0.215, 0.195, 7, shade(c, 0.75), c);
+                b.tube(vec3(x, top, z), vec3(x, top + 0.48, z), 0.195, 0.015, 7, CUT, shade(CUT, 1.08));
             }
-            for (k, y) in [0.75f32, 1.25, 1.75, 2.25, 2.6].into_iter().enumerate() {
-                for j in 0..3 {
-                    let r = hash2(k as i32, j, 5);
-                    let z = (j as f32 + 0.2 + r * 0.6) / 3.0 - 0.5;
-                    let c = shade(STONE, 0.86 + r * 0.34);
-                    for s in [-1.0f32, 1.0] {
-                        b.bx(vec3(s * 0.58, y, z), vec3(0.025, 0.14, 0.05 + r * 0.03), c);
-                    }
-                }
+            // Rails that hold them together on the inside.
+            for y in [1.0f32, 2.45] {
+                b.tube(vec3(-0.27, y, -LONG * 0.5), vec3(-0.27, y, LONG * 0.5), 0.085, 0.085, 6, WOOD, shade(WOOD, 1.1));
+            }
+            for v in &mut b.v[from..] {
+                v.p[2] /= LONG;
+                let n = vec3(v.n[0] as f32, v.n[1] as f32, v.n[2] as f32 * LONG).normalize_or_zero() * 127.0;
+                v.n = [n.x as i8, n.y as i8, n.z as i8, 0];
             }
         }
         M::Pier => {
-            b.on(BODY, OWN).tube(vec3(0.0, -2.6, 0.0), vec3(0.0, 3.6, 0.0), 0.95, 0.8, 8, shade(STONE, 0.8), [160, 156, 145]);
+            b.on(BODY, OWN).tube(vec3(0.0, -2.6, 0.0), vec3(0.0, 3.45, 0.0), 0.3, 0.27, 8, shade(BARK, 0.7), shade(BARK, 0.95));
+            b.tube(vec3(0.0, 3.45, 0.0), vec3(0.0, 4.0, 0.0), 0.27, 0.02, 8, CUT, CUT);
         }
         M::Tower => {
-            b.on(BODY, OWN).tube(vec3(0.0, -2.6, 0.0), vec3(0.0, 0.5, 0.0), 1.5, 1.4, 12, shade(STONE, 0.75), shade(STONE, 0.9));
-            b.tube(vec3(0.0, 0.5, 0.0), vec3(0.0, 4.6, 0.0), 1.3, 1.22, 12, shade(STONE, 0.95), [160, 156, 145]);
-            b.tube(vec3(0.0, 4.6, 0.0), vec3(0.0, 5.0, 0.0), 1.22, 1.5, 12, [146, 142, 132], [146, 142, 132]);
-            for k in 0..8 {
-                let a = k as f32 * 0.7854;
-                b.boxr(vec3(a.cos() * 1.38, 5.32, a.sin() * 1.38), vec3(0.13, 0.36, 0.3), Mat3::from_rotation_y(-a), [164, 160, 149]);
+            // Four posts, a floor to stand on, and a breastwork of planks.
+            b.on(BODY, OWN);
+            for (x, z) in [(-1.0f32, -1.0f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+                b.tube(vec3(x * 1.12, -2.6, z * 1.12), vec3(x, 5.95, z), 0.17, 0.14, 7, shade(BARK, 0.75), BARK);
             }
+            for s in [-1.0f32, 1.0] {
+                // Braces, crossed on every side.
+                for (a, c) in [(-1.0f32, 1.0f32), (1.0, -1.0)] {
+                    b.tube(vec3(s * 1.1, 0.5, a), vec3(s * 1.04, 4.5, c), 0.07, 0.07, 5, WOOD, WOOD);
+                    b.tube(vec3(a, 0.5, s * 1.1), vec3(c, 4.5, s * 1.04), 0.07, 0.07, 5, WOOD, WOOD);
+                }
+                for k in 0..6 {
+                    let (o, r) = ((k as f32 - 2.5) * 0.4, hash2(k, s as i32, 8));
+                    let c = shade(WOOD, 1.0 + r * 0.35);
+                    b.bx(vec3(s * 1.2, 5.12 + r * 0.05, o), vec3(0.04, 0.62, 0.185), c);
+                    b.bx(vec3(o, 5.12 + r * 0.05, s * 1.2), vec3(0.185, 0.62, 0.04), c);
+                }
+            }
+            b.bx(vec3(0.0, 4.92, 0.0), vec3(1.2, 0.07, 1.2), shade(WOOD, 1.2));
+            // Stakes round its foot close the gap to the wall.
             for k in 0..3 {
-                let a = k as f32 * 2.0944 + 0.4;
-                b.boxr(vec3(a.cos() * 1.24, 2.9, a.sin() * 1.24), vec3(0.05, 0.42, 0.07), Mat3::from_rotation_y(-a), [30, 27, 25]);
+                for s in [-1.0f32, 1.0] {
+                    let z = (k as f32 - 1.0) * 0.5;
+                    b.tube(vec3(s * 0.12, -2.6, z), vec3(s * 0.12, 3.1, z), 0.22, 0.2, 6, shade(BARK, 0.7), shade(BARK, 0.95));
+                }
             }
         }
         M::Gate => {
-            // The arch over the way through; its towers and doors are models of their own.
-            b.on(BODY, OWN).bx(vec3(0.0, 3.75, 0.0), vec3(0.62, 0.55, 0.5), [150, 146, 136]);
-            for s in [-1.0f32, 1.0] {
-                b.boxr(vec3(0.0, 3.05, s * 0.21), vec3(0.6, 0.3, 0.1), Mat3::from_rotation_x(s * 0.1), shade(STONE, 0.95));
-            }
-            for z in [-0.3f32, 0.0, 0.3] {
-                b.bx(vec3(0.42, 4.5, z), vec3(0.16, 0.26, 0.07), [164, 160, 149]);
+            // A beam over the way through, with a short row of stakes on top; towers and doors are models of their own.
+            b.on(BODY, OWN);
+            b.bx(vec3(0.0, 3.35, 0.0), vec3(0.24, 0.2, 0.5), shade(WOOD, 0.9));
+            b.bx(vec3(0.0, 3.6, 0.0), vec3(0.5, 0.06, 0.5), shade(WOOD, 1.2));
+            for k in 0..12 {
+                let r = hash2(k, 2, 6);
+                b.bx(vec3(0.42, 3.98 + r * 0.06, (k as f32 + 0.5) / 12.0 - 0.5), vec3(0.05, 0.42, 0.037), shade(WOOD, 0.95 + r * 0.4));
             }
         }
         M::Ram => {

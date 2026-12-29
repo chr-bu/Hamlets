@@ -700,7 +700,7 @@ fn village(ui: &mut egui::Ui, g: &mut Game, v: usize, next: &mut Option<Sel>) {
         } else if t.wall.is_some() {
             ("Finish the wall", "They go on with the wall round their homes, which leaves fewer hands for other work.")
         } else {
-            ("Build a wall", "They break stone and raise a wall with gates round their homes, which leaves fewer hands for other work. Once it stands they keep watch, and hosts of other lords must break the gates to get in, as long as the village is not sullen.")
+            ("Build a wall", "They fell trees and raise a palisade with gates round their homes, which leaves fewer hands for other work. Once it stands they keep watch, and hosts of other lords must break the gates to get in, as long as the village is not sullen.")
         };
         if !t.walled() && ui.button(text).on_hover_text(tip).clicked() {
             guard = Some(!t.guard);

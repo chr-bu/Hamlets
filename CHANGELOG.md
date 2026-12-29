@@ -7,6 +7,16 @@ What has changed in each release of Warlords, newest first. The downloads are on
 
 Nothing yet.
 
+## 0.1.12 (2026-12-29)
+
+### Added
+- You can see people chopping wood. Beside every smithy stand chopping blocks, where the woodcutters split logs whenever the village has all the timber it can store. Before, they put the axe down.
+- A felled tree topples over and lies there for a while, instead of turning into a stump at once.
+
+### Changed
+- Villages are walled with a wooden palisade instead of stone, with a watchtower on either side of every gate. People fell trees for it and carry the poles home, instead of breaking stone. It is as strong as before.
+- Saves from earlier versions still open, and their walls become palisades. Lands saved with this version may not open in earlier ones.
+
 ## 0.1.11 (2026-12-29)
 
 ### Changed

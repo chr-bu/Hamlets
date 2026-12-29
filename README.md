@@ -74,7 +74,7 @@ In a fight they stay behind their followers. The other lords' captains learn too
 
 Send a captain to one of your own villages and choose *Put the smithy to work*. A gentle captain gets ploughs (richer harvests), a firm one bows, a fierce one swords. Swords need iron, which comes from villages with a mine and travels with the traders. A host resting in its own village takes what is on the rack, and the Chronicle tells what was taken and how many are armed.
 
-*Build a wall*, on the card of one of your villages, has its people raise a wall with gates. Once it is finished they always keep watch, and no host of another lord gets in without breaking down the gates under fire. Only a sullen village opens them, to a gentle captain or to a host that is clearly stronger. The village rings its bell when such a host is on its way, and everybody comes in from the fields. A host that loses half its people before the gate gives up. No host of another lord is let through on the way to somewhere else: it has to go round.
+*Build a wall*, on the card of one of your villages, has its people fell trees and raise a palisade with gates. Once it is finished they always keep watch, and no host of another lord gets in without breaking down the gates under fire. Only a sullen village opens them, to a gentle captain or to a host that is clearly stronger. The village rings its bell when such a host is on its way, and everybody comes in from the fields. A host that loses half its people before the gate gives up. No host of another lord is let through on the way to somewhere else: it has to go round.
 
 ## Checking changes
 

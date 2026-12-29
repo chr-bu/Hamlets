@@ -300,16 +300,23 @@ struct Placed { w: vec3f, n: vec3f };
 fn place(i: OI) -> Placed {
   let o = pose(i.p, i.n.xyz, i.k.x, i.an, i.is.w);
   var p = o.p * i.is.xyz;
+  var on = o.n;
+  if (i.an == 37u) {
+    // A felled tree, on its way down.
+    let ca = cos(i.is.w); let sa = sin(i.is.w);
+    p = vec3f(p.x, p.y * ca - p.z * sa, p.y * sa + p.z * ca);
+    on = vec3f(on.x, on.y * ca - on.z * sa, on.y * sa + on.z * ca);
+  }
   let c = cos(i.ip.w); let s = sin(i.ip.w);
   var w = vec3f(p.x * c + p.z * s, p.y, -p.x * s + p.z * c);
-  let nn = o.n / i.is.xyz;
+  let nn = on / i.is.xyz;
   let n = normalize(vec3f(nn.x * c + nn.z * s, nn.y, -nn.x * s + nn.z * c) + vec3f(0.0, 1e-5, 0.0));
   let t = g.cam.w; var gust = 0.0;
-  if (i.k.x == 6u || i.k.x == 8u) {
+  if ((i.k.x == 6u && i.an != 37u) || i.k.x == 8u) {
     // Trees bring their gust along, worked out once for each tree.
     if (i.is.w > 0.0 && i.k.x == 6u) { gust = i.is.w; } else { gust = wind(i.ip.xz + w.xz * 0.5); }
   }
-  if (i.k.x == 6u) {
+  if (i.k.x == 6u && i.an != 37u) {
     let b = max(p.y, 0.0);
     let ph = i.ip.x * 0.31 + i.ip.z * 0.23;
     if (i.k.y == 8u) {

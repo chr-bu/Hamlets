@@ -85,12 +85,27 @@ pub fn shots(seed: u32) {
         // "see-wolf" (or "only-wolf", without panels) follows the first wolf that is about, "see-fish" a shoal and "see-hunt" somebody hunting.
         if let Some(n) = p[5].strip_prefix("see-").or(p[5].strip_prefix("only-")) {
             let home = g.goal.at;
-            let busy = [("hunt", sim::Kind::Hunt), ("feed", sim::Kind::Feed), ("angle", sim::Kind::Angle), ("watch", sim::Kind::Watch), ("boat", sim::Kind::Boat)].iter().find(|b| b.0 == n).map(|b| b.1);
+            let busy = [("hunt", sim::Kind::Hunt), ("feed", sim::Kind::Feed), ("angle", sim::Kind::Angle), ("watch", sim::Kind::Watch), ("boat", sim::Kind::Boat), ("chop", sim::Kind::Chop), ("split", sim::Kind::Split)].iter().find(|b| b.0 == n).map(|b| b.1);
+            if n == "split" {
+                // They only do this once the store is full.
+                g.sim.villages.iter_mut().for_each(|v| v.wood = 190.0);
+            }
             for _ in 0..3000 {
                 if busy.is_none_or(|k| g.sim.live.iter().any(|&i| { let t = &g.sim.p(i).task; t.kind == k && t.doing })) {
                     break;
                 }
                 g.sim.tick();
+            }
+            if n == "felled" {
+                // A tree that is halfway down.
+                for _ in 0..6000 {
+                    g.sim.tick();
+                    let day = g.sim.day;
+                    if let Some(t) = g.sim.world.trees.iter().find(|t| t.stump && (0.9..1.0).contains(&((day - t.t) * sim::DAY))) {
+                        g.goal.at = t.p;
+                        break;
+                    }
+                }
             }
             if n == "standoff" {
                 for _ in 0..60_000 {
@@ -180,7 +195,7 @@ pub fn shots(seed: u32) {
                 }
             }
             let w = &g.sim.wild;
-            g.sel = if n == "graves" {
+            g.sel = if n == "graves" || n == "felled" {
                 g.sel
             } else if n == "monument" {
                 game::Sel::House(g.sim.buildings.iter().position(|b| b.kind == sim::BKind::Monument).unwrap() as u32)
@@ -318,7 +333,7 @@ pub fn simulate(seed: u32, years: f32) {
         iron += t.iron;
         sim::Make::ALL.iter().for_each(|&m| made[m as usize] += t.has(m) as usize);
         if t.guard {
-            println!("{} (realm {}) with walls {:.0} %, stone {:.0}", s.villages[v].name, s.villages[v].realm, t.wall.as_ref().map_or(0.0, |w| w.share()) * 100.0, t.stone);
+            println!("{} (realm {}) with walls {:.0} %, poles {:.0}", s.villages[v].name, s.villages[v].realm, t.wall.as_ref().map_or(0.0, |w| w.share()) * 100.0, t.poles);
         }
     }
     println!("mines {}, iron {iron:.0}, in stock {made:?} (ploughs, bows, swords), carried {}", s.craft.towns.iter().filter(|t| t.mine.is_some()).count(), s.hosts.iter().map(|h| format!("{}:{}/{}", h.realm, sim::Make::ALL.iter().map(|&m| s.armed(h, m)).sum::<usize>(), h.size())).collect::<Vec<_>>().join(" "));
