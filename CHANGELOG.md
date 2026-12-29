@@ -5,12 +5,16 @@ What has changed in each release of Warlords, newest first. The downloads are on
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.1.9 (2026-12-29)
+
 ### Added
 - Forced march: press "Haste" in a captain's box, and that host goes much faster whenever it pursues another, but eats three times as much. It stays on until you turn it off, and the host slows down by itself when food runs low. The other lords do the same when they give chase, but nobody can use it to run away.
 
 ### Changed
 - A captain who is beaten in battle has to rest for two days before leading again. This goes for every lord, and for you. The other lords cannot name anybody else in their place meanwhile, so the same fight is not fought over and over.
-- Saves from earlier versions still open. Lands saved with this version do not open in earlier ones.
+- Saves from earlier versions still open. Lands saved with 0.1.9 do not open in earlier versions.
 
 ## 0.1.8 (2026-12-29)
 
