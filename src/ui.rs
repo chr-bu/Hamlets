@@ -238,7 +238,8 @@ fn pt(ctx: &egui::Context, p: V2) -> Pos2 {
 }
 
 fn labels(ctx: &egui::Context, g: &mut Game) {
-    let mut names = vec![];
+    let mut names: Vec<(V2, V2, Sel)> = vec![];
+    let mut taken: Vec<Rect> = vec![];
     let over = ctx.pointer_hover_pos().filter(|_| g.mode == Mode::Play && !ctx.is_pointer_over_area());
     let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Background, "labels".into()));
     let ring = |c: V2, r: f32, col: Color32, w: f32| {
@@ -275,13 +276,20 @@ fn labels(ctx: &egui::Context, g: &mut Game) {
         let ids = ["top", "card", "news", "mini", "captains"].map(egui::Id::new);
         ids.into_iter().filter(|&i| m.areas().is_visible(&egui::LayerId::new(egui::Order::Middle, i))).filter_map(|i| m.area_rect(i)).collect()
     });
-    let tag = |at: Pos2, s: &str, size: f32, r: u8, a: f32, link: bool| {
+    // What a click on the name selects goes with it.
+    let mut tag = |at: Pos2, s: &str, size: f32, r: u8, a: f32, link: Option<Sel>| {
         let ga = p.layout_no_wrap(s.into(), FontId::proportional(size), INK.gamma_multiply(a));
-        let rect = Rect::from_center_size(at, ga.size() + vec2(24.0, 5.0));
-        if panels.iter().any(|p| p.intersects(rect)) {
-            return None;
+        let mut rect = Rect::from_center_size(at, ga.size() + vec2(24.0, 5.0));
+        // Names in the same place are stacked, so that none is hidden behind another.
+        for _ in 0..12 {
+            let Some(t) = taken.iter().find(|t| t.intersects(rect)) else { break };
+            rect = rect.translate(vec2(0.0, t.min.y - 2.0 - rect.max.y));
         }
-        let edge = if link && over.is_some_and(|o| rect.contains(o)) {
+        if panels.iter().any(|p| p.intersects(rect)) {
+            return;
+        }
+        taken.push(rect);
+        let edge = if link.is_some() && over.is_some_and(|o| rect.contains(o)) {
             ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
             GOLD
         } else {
@@ -290,16 +298,16 @@ fn labels(ctx: &egui::Context, g: &mut Game) {
         p.rect(rect, 4.0, PANEL.gamma_multiply(a * 0.85), Stroke::new(1.0_f32, edge.gamma_multiply(a)), StrokeKind::Inside);
         p.rect_filled(Rect::from_min_size(rect.min, vec2(6.0, rect.height())), 3.0, realm_col(r).gamma_multiply(a));
         p.galley(rect.min + vec2(15.0, 2.5), ga, INK);
-        Some(rect)
+        if let Some(n) = link {
+            let k = ctx.pixels_per_point();
+            names.push((V2::new(rect.min.x, rect.min.y) * k, V2::new(rect.max.x, rect.max.y) * k, n));
+        }
     };
     if g.cam.dist > 45.0 {
         let a = ((g.cam.dist - 45.0) / 30.0).clamp(0.0, 1.0);
         for (i, v) in g.sim.villages.iter().enumerate() {
             if let Some(q) = g.project(g.on_ground(v.c) + glam::Vec3::Y * 14.0) {
-                if let Some(r) = tag(pt(ctx, q), &v.name, 19.0, v.realm, a, a > 0.3).filter(|_| a > 0.3) {
-                    let k = ctx.pixels_per_point();
-                    names.push((V2::new(r.min.x, r.min.y) * k, V2::new(r.max.x, r.max.y) * k, i));
-                }
+                tag(pt(ctx, q), &v.name, 19.0, v.realm, a, (a > 0.3).then_some(Sel::Village(i)));
             }
         }
     }
@@ -309,12 +317,12 @@ fn labels(ctx: &egui::Context, g: &mut Game) {
             continue;
         }
         if let Some(q) = g.project(g.on_ground(g.sim.p(h.captain).pos) + glam::Vec3::Y * 4.4) {
-            tag(pt(ctx, q), &format!("{} · {}", g.sim.p(h.captain).name, h.size()), 16.0, h.realm, 1.0, false);
+            tag(pt(ctx, q), &format!("{} · {}", g.sim.p(h.captain).name, h.size()), 16.0, h.realm, 1.0, Some(if h.realm == g.me { Sel::Host(h.id) } else { Sel::Person(h.captain) }));
         }
     }
     for s in &g.sim.watch.spies {
         if let Some(q) = g.project(g.on_ground(g.sim.p(s.id).pos) + glam::Vec3::Y * 3.2) {
-            tag(pt(ctx, q), &format!("{}, your spy", g.sim.p(s.id).name), 14.0, g.me, 0.9, false);
+            tag(pt(ctx, q), &format!("{}, your spy", g.sim.p(s.id).name), 14.0, g.me, 0.9, Some(Sel::Person(s.id)));
         }
     }
     g.names = names;
@@ -1721,6 +1729,44 @@ mod tests {
         assert!(g.mode == Mode::Menu);
         click(&ctx, &mut g, "Back to the land");
         assert!(g.mode == Mode::Play);
+    }
+
+    /// Captains, a rival and a spy, all on the same green: every name can be read and clicked.
+    #[test]
+    fn names_of_captains_and_spies_can_be_clicked() {
+        let (ctx, mut g) = game();
+        g.sim = Sim::new(7, Rivals::Contested);
+        let home = g.sim.villages.iter().position(|v| v.realm == PLAYER).unwrap();
+        let c = g.sim.villages[home].c;
+        let (ours, theirs) = (g.sim.hosts.iter().find(|h| h.realm == PLAYER).unwrap().id, g.sim.hosts.iter().find(|h| h.realm != PLAYER).unwrap().id);
+        let two = g.sim.raise_captain(home, PLAYER).unwrap();
+        g.sim.villages[home].wares = 100.0;
+        let near = g.sim.villages[home].near[0] as usize;
+        let spy = g.sim.send_spy(near).expect("nobody could be sent");
+        let rival = g.sim.host(theirs).unwrap().captain;
+        for h in [ours, two, theirs] {
+            g.sim.host_mut(h).unwrap().pos = c;
+            let cap = g.sim.host(h).unwrap().captain;
+            g.sim.pm(cap).pos = c;
+        }
+        g.sim.pm(spy).pos = c;
+        g.active = Some(ours);
+        g.paused = true;
+        for dist in [40.0, 90.0, 200.0] {
+            g.goal = Camera { at: c, y: 0.0, yaw: 0.5, dist, tilt: 0.0 };
+            g.cam = g.goal.clone();
+            g.update(0.001);
+            pass(&ctx, &mut g, vec![]);
+            let want = [Sel::Host(ours), Sel::Host(two), Sel::Person(rival), Sel::Person(spy)];
+            for n in want.into_iter().chain(Some(Sel::Village(home)).filter(|_| dist > 60.0)) {
+                let (a, b, _) = *g.names.iter().find(|x| x.2 == n).unwrap_or_else(|| panic!("no name for {n:?} from {dist} m"));
+                assert!(g.pick((a + b) * 0.5) == n && g.pick(a + 1.0) == n && g.pick(b - 1.0) == n, "{n:?} is hidden from {dist} m");
+            }
+        }
+        // With the right button on a rival's name the chosen captain rides to meet them.
+        let (a, b, _) = *g.names.iter().find(|x| x.2 == Sel::Person(rival)).unwrap();
+        g.right_click((a + b) * 0.5);
+        assert_eq!(g.sim.host(ours).unwrap().order, Order::Attack(theirs));
     }
 
     /// On a very wide screen everything stays in the middle 3:2, on a laptop it uses the full width, and nothing covers anything else.

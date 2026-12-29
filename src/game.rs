@@ -59,7 +59,7 @@ pub struct Game {
     pub won_seen: bool,
     /// The plan for a voyage while the player makes up their mind: which land, how the lords there behave, and who leads.
     pub voyage: Option<Voyage>,
-    pub names: Vec<(Vec2, Vec2, usize)>, // where village names are on the screen, to be clicked
+    pub names: Vec<(Vec2, Vec2, Sel)>, // where the names of villages, captains and spies are on the screen, to be clicked
     pub fresh_land: bool, // the renderer must reload the ground
     pub splat_age: f32,
     pub since_save: f32,
@@ -334,13 +334,13 @@ impl Game {
         None
     }
 
-    /// The village whose name is under the pointer.
-    pub fn name_at(&self, px: Vec2) -> Option<usize> {
+    /// The village, captain or spy whose name is under the pointer.
+    pub fn name_at(&self, px: Vec2) -> Option<Sel> {
         self.names.iter().rev().find(|(a, b, _)| px.cmpge(*a).all() && px.cmple(*b).all()).map(|n| n.2)
     }
     pub fn pick(&self, px: Vec2) -> Sel {
-        if let Some(v) = self.name_at(px) {
-            return Sel::Village(v);
+        if let Some(n) = self.name_at(px) {
+            return n;
         }
         let mut best: (f32, Sel) = (f32::MAX, Sel::None);
         let k = self.size.y / 1440.0;
@@ -428,7 +428,7 @@ impl Game {
 
     pub fn right_click(&mut self, px: Vec2) {
         let Some(h) = self.active else { return self.say("You have no captain to send.") };
-        if let Some(v) = self.name_at(px) {
+        if let Some(Sel::Village(v)) = self.name_at(px) {
             self.ask = Some((v, px));
             return;
         }

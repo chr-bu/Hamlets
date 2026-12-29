@@ -159,7 +159,7 @@ fn dogs_find_their_way_over_bridges() {
 #[test]
 fn village_names_can_be_clicked() {
     let mut g = Game::new(Sim::new(7, Rivals::None));
-    g.names = vec![(vec2(100.0, 50.0), vec2(220.0, 80.0), 4)];
+    g.names = vec![(vec2(100.0, 50.0), vec2(220.0, 80.0), Sel::Village(4))];
     assert!(g.pick(vec2(150.0, 60.0)) == Sel::Village(4) && g.name_at(vec2(150.0, 90.0)).is_none());
     // With the right button it asks what the captain should do there.
     g.active = Some(g.sim.hosts[0].id);

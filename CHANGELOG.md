@@ -6,6 +6,7 @@ What has changed in each release of Warlords, newest first. The downloads are on
 ## Unreleased
 
 ### Added
+- Click the name above a captain or one of your spies to select them, as with the names of villages. Names in the same place are stacked, so that none is hidden behind another.
 - Click a gravestone to see who lies there.
 - Choose which lord to play when you start a new land: the Blue Jarl, the Red Thane, the Amber Lady or the Violet Earl. The computer leads the other three. You keep your lord when you sail on, and older saves go on as the Blue Jarl.
 
