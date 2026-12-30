@@ -1,4 +1,4 @@
-//! Gives Warlords.exe its icon. Does nothing for other systems.
+//! Gives Hamlets.exe its icon. Does nothing for other systems.
 use std::process::Command;
 
 fn main() {

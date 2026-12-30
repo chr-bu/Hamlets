@@ -166,3 +166,24 @@ fn village_names_can_be_clicked() {
     g.right_click(vec2(150.0, 60.0));
     assert!(g.ask.is_some_and(|a| a.0 == 4));
 }
+
+/// Families in one village have names of their own, however many there are on the land, or their children could not marry.
+#[test]
+fn neighbours_are_not_taken_for_kin() {
+    for seed in [3, 7, 23] {
+        let s = Sim::new(seed, Rivals::Contested);
+        let mut all = std::collections::HashSet::new();
+        let mut families = 0;
+        for v in &s.villages {
+            // A couple and everybody in their house share a name; no other house in the village has it.
+            let mut of: std::collections::HashMap<&str, u32> = Default::default();
+            for &i in &v.folk {
+                let p = s.p(i);
+                assert!(*of.entry(&p.sur).or_insert(p.home) == p.home, "two families called {} in {}", p.sur, v.name);
+                all.insert(p.sur.clone());
+            }
+            families += of.len();
+        }
+        println!("land {seed}: {families} families, {} names, {} villages", all.len(), s.villages.len());
+    }
+}

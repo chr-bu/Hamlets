@@ -1,14 +1,14 @@
 #!/bin/zsh
-# Builds Warlords on this Mac and puts it in your own Applications folder.
+# Builds Hamlets on this Mac and puts it in your own Applications folder.
 set -e
 cd "${0:A:h}/.."
 export PATH="$HOME/.cargo/bin:$PATH"
 cargo build --release
 
-app="$PWD/target/Warlords.app"
+app="$PWD/target/Hamlets.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp target/release/warlords "$app/Contents/MacOS/warlords"
+cp target/release/hamlets "$app/Contents/MacOS/hamlets"
 
 set="$PWD/target/icon.iconset"
 rm -rf "$set"
@@ -24,10 +24,10 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Warlords</string>
-  <key>CFBundleDisplayName</key><string>Warlords</string>
-  <key>CFBundleIdentifier</key><string>local.warlords</string>
-  <key>CFBundleExecutable</key><string>warlords</string>
+  <key>CFBundleName</key><string>Hamlets</string>
+  <key>CFBundleDisplayName</key><string>Hamlets</string>
+  <key>CFBundleIdentifier</key><string>local.hamlets</string>
+  <key>CFBundleExecutable</key><string>hamlets</string>
   <key>CFBundleIconFile</key><string>icon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.1.12</string>
@@ -41,6 +41,8 @@ PLIST
 codesign --force --sign - "$app"
 
 mkdir -p "$HOME/Applications"
+rm -rf "$HOME/Applications/Hamlets.app"
+# The game was called Warlords before.
 rm -rf "$HOME/Applications/Warlords.app"
 cp -R "$app" "$HOME/Applications/"
-echo "Warlords is in $HOME/Applications. Start it with: open ~/Applications/Warlords.app"
+echo "Hamlets is in $HOME/Applications. Start it with: open ~/Applications/Hamlets.app"

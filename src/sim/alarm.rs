@@ -116,8 +116,10 @@ impl Sim {
             let was = self.craft.alarms[v];
             let own = self.villages[v].realm;
             let Some((cap, realm, _, gate)) = foe else {
-                // Those they would rather not fight are let in, and the bell falls silent.
-                let to_them = |h: &&Host| h.realm != own && h.regular() && h.posture == Posture::Firm && h.order == Order::Village(v as u16, Deed::WinOver) && (h.pos - c).length() < NOTICE;
+                // Those they would rather not fight are let in, and the bell falls silent. A road may wind out of sight and
+                // back, so somebody already let in is not forgotten at once.
+                let notice = if self.craft.opened[v] { NOTICE * 1.5 } else { NOTICE };
+                let to_them = |h: &&Host| h.realm != own && h.regular() && h.posture == Posture::Firm && h.order == Order::Village(v as u16, Deed::WinOver) && (h.pos - c).length() < notice;
                 let w = self.town(v).wall.as_ref();
                 let guest = self.hosts.iter().find(to_them).map(|h| (h.captain, h.realm, w.is_some_and(|w| w.encloses(h.pos))));
                 let Some((cap, realm, inside)) = guest else {

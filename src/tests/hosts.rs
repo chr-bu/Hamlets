@@ -320,7 +320,7 @@ fn a_forced_march_catches_up_and_makes_hungry() {
 fn a_beaten_captain_rests_before_leading_again() {
     let mut seen = 0;
     for seed in [3, 7, 11, 23] {
-        let (mut s, a, b) = meeting_in(seed, Rivals::Neighbourly, Posture::Fierce, 24, 9);
+        let (mut s, a, b) = meeting_in(seed, Rivals::Neighbourly, Posture::Fierce, 20, 7);
         let (cap, v) = (s.host(b).unwrap().captain, s.p(s.host(b).unwrap().captain).village as usize);
         s.order(a, Order::Attack(b));
         if !(0..200).any(|_| { run(&mut s, 1); s.host(b).is_none() }) || s.p(cap).dead.is_some() {

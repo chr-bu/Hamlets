@@ -1,7 +1,7 @@
 //! The fog, and those who see through it.
 use super::*;
 
-/// A host of the Red Thane far from anybody of ours, and a village of theirs.
+/// A host of Macbeth far from anybody of ours, and a village of theirs.
 fn stranger(s: &Sim) -> (u32, usize) {
     let h = s.hosts.iter().find(|h| h.realm == 2).unwrap();
     (h.id, s.villages.iter().position(|v| v.realm == 2).unwrap())

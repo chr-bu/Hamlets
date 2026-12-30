@@ -1,11 +1,17 @@
 # Changelog
 
-What has changed in each release of Warlords, newest first. The downloads are on the
-[releases page](https://github.com/chr-bu/Warlords/releases).
+What has changed in each release of Hamlets, newest first. The downloads are on the
+[releases page](https://github.com/chr-bu/Hamlets/releases).
 
 ## Unreleased
 
-Nothing yet.
+### Changed
+- The game is now called Hamlets. It was called Warlords up to 0.1.12. The first time it starts it copies your land and settings from the old folder, and leaves the old ones where they were.
+- Everybody and every place on a new land is named out of Shakespeare: the people and their families, the villages, and the dogs. In a land you have already begun, people and villages keep the names they have.
+- The four lords are Hamlet (blue), Macbeth (red), Portia (amber) and Iago (violet). They play as the Blue Jarl, the Red Thane, the Amber Lady and the Violet Earl did.
+
+### Fixed
+- A village that opens its gates to a host no longer announces it twice when the road winds.
 
 ## 0.1.12 (2026-12-29)
 

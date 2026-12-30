@@ -1,6 +1,6 @@
 //! How a land is written down, and how older ones are read.
 use crate::sim::*;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub const MAGIC: &[u8; 8] = b"WARLRD09";
 pub const BEFORE_HASTE: &[u8; 8] = b"WARLRD08";
@@ -15,10 +15,35 @@ pub const BEFORE_WILDLIFE: &[u8; 8] = b"WARLRD01";
 pub fn save_path() -> PathBuf {
     #[cfg(windows)]
     if let Ok(d) = std::env::var("APPDATA") {
-        return PathBuf::from(d).join("Warlords").join("land.save");
+        return PathBuf::from(d).join("Hamlets").join("land.save");
     }
     let base = std::env::var("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from(std::env::var("HOME").unwrap_or(".".into())).join(".local/share"));
-    base.join("warlords/land.save")
+    base.join("hamlets/land.save")
+}
+
+/// The game was called Warlords once. The first time it runs as Hamlets it brings the lands and settings along, and leaves
+/// the old ones where they were.
+pub fn move_in() {
+    let new = save_path();
+    let Some(new) = new.parent() else { return };
+    let old = new.with_file_name(if cfg!(windows) { "Warlords" } else { "warlords" });
+    if let Err(e) = bring_over(&old, new) {
+        eprintln!("could not bring the saved land along from {}: {e}", old.display());
+    }
+}
+pub fn bring_over(old: &Path, new: &Path) -> std::io::Result<()> {
+    if new.exists() || !old.exists() {
+        return Ok(());
+    }
+    // All or nothing: the new folder gets its name when everything is in it.
+    let part = new.with_extension("part");
+    std::fs::create_dir_all(&part)?;
+    for f in ["land.save", "land.previous", "settings.txt"] {
+        if old.join(f).exists() {
+            std::fs::copy(old.join(f), part.join(f))?;
+        }
+    }
+    std::fs::rename(part, new)
 }
 
 pub fn encode(s: &Sim) -> Result<Vec<u8>, String> {

@@ -63,7 +63,7 @@ mod pulse {
             let new: libloading::Symbol<New> = lib.get(b"pa_simple_new")?;
             let write: libloading::Symbol<Write> = lib.get(b"pa_simple_write")?;
             let spec = Spec { format: 5, rate: RATE as u32, channels: 2 }; // 32-bit float, little endian
-            let (app, name) = (CString::new("Warlords")?, CString::new("Game")?);
+            let (app, name) = (CString::new("Hamlets")?, CString::new("Game")?);
             let mut err = 0;
             let s = new(std::ptr::null(), app.as_ptr(), 1, std::ptr::null(), name.as_ptr(), &spec, std::ptr::null(), std::ptr::null(), &mut err);
             if s.is_null() {

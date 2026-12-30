@@ -1817,7 +1817,7 @@ impl Sim {
         }
         let old = age > s.life * 0.75;
         if a.sp == Sp::Dog {
-            return format!("{}, {} dog", ["Bran", "Tass", "Garm", "Snute", "Fenn", "Moss", "Ulla", "Pike", "Bracken", "Trygg", "Nell", "Skip"][a.id as usize % 12], if old { "an old" } else { "a" });
+            return format!("{}, {} dog", ["Crab", "Tray", "Blanch", "Sweetheart", "Silver", "Merriman", "Clowder", "Belman", "Echo", "Fury", "Tyrant", "Ringwood"][a.id as usize % 12], if old { "an old" } else { "a" });
         }
         let n = match (a.sp, a.female) {
             (Sp::Deer, true) => "hind",

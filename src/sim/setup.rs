@@ -107,10 +107,7 @@ impl Sim {
             if self.villages.iter().any(|v| (v.c - c).length() < 128.0) {
                 continue;
             }
-            let mut name = names::village(&mut self.rng);
-            while self.villages.iter().any(|v| v.name[..3] == name[..3]) {
-                name = names::village(&mut self.rng);
-            }
+            let name = names::village(&mut self.rng, |n| self.villages.iter().any(|v| v.name[..3] == n[..3]));
             self.world.flatten(c, 13.0, 30.0, 0.85);
             self.villages.push(Village {
                 name,
@@ -356,7 +353,7 @@ impl Sim {
             if self.rng.chance(0.07) {
                 continue;
             }
-            let sur = names::sur(&mut self.rng);
+            let sur = names::sur(&mut self.rng, |n| self.people.iter().any(|p| p.sur == n), |n| self.villages[v].folk.iter().any(|&i| self.people[i as usize].sur == n));
             let age = self.rng.range(20.0, 58.0);
             let man = self.spawn(v, h, false, age, sur.clone());
             let wage = (age + self.rng.range(-6.0, 3.0)).max(18.0);

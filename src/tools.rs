@@ -1,7 +1,7 @@
 //! For the workbench: still pictures, a sheet of lands, and years of play without a window.
 use crate::*;
 
-/// `--lord 3` plays the Amber Lady.
+/// `--lord 3` plays Portia.
 fn lord() -> u8 {
     num("--lord", 1.0).clamp(1.0, 4.0) as u8
 }
@@ -68,7 +68,7 @@ pub fn shots(seed: u32) {
             g.sel = game::Sel::Trade;
         }
         if p[5] == "spy" {
-            // A spy in the Red Thane's village, with a host there to report on.
+            // A spy in Macbeth's village, with a host there to report on.
             let at = |g: &game::Game, r: u8| g.sim.villages.iter().position(|v| v.realm == r).unwrap();
             let (home, v) = (at(&g, g.me), at(&g, 2));
             g.sim.villages[home].wares = 90.0;
@@ -161,7 +161,7 @@ pub fn shots(seed: u32) {
                 }
                 if n == "siege" {
                     let (at, id) = (g.sim.villages[v].c, g.sim.hosts.iter().find(|h| h.realm == 2).unwrap().id);
-                    // The Red Thane's own plans are left out of it, and the host starts within sight.
+                    // Macbeth's own plans are left out of it, and the host starts within sight.
                     g.sim.rivals = sim::Rivals::Neighbourly;
                     let from = g.sim.p(g.sim.host(id).unwrap().captain).village as usize;
                     g.sim.muster(id, from, num("--host", 40.0) as usize - g.sim.host(id).unwrap().size());

@@ -33,7 +33,7 @@ pub const PLAYER: u8 = 1;
 pub fn alone() -> Vec<u8> {
     vec![PLAYER]
 }
-pub const REALM_NAMES: [&str; REALMS] = ["Free folk", "The Blue Jarl", "The Red Thane", "The Amber Lady", "The Violet Earl"];
+pub const REALM_NAMES: [&str; REALMS] = ["Free folk", "Hamlet", "Macbeth", "Portia", "Iago"];
 pub const REALM_RGB: [[u8; 3]; REALMS] = [[196, 186, 164], [58, 118, 196], [186, 52, 44], [222, 160, 42], [134, 74, 168]];
 
 pub type Pid = u32;
@@ -377,7 +377,7 @@ impl Sim {
     }
     /// A lord in the middle of a sentence.
     pub fn lord_name(&self, realm: u8) -> String {
-        if self.plays(realm) { "you".to_string() } else { REALM_NAMES[realm as usize].replace("The", "the") }
+        if self.plays(realm) { "you".to_string() } else { REALM_NAMES[realm as usize].to_string() }
     }
     pub fn realm_of(&self, id: Pid) -> u8 {
         let p = self.p(id);

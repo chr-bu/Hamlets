@@ -21,7 +21,7 @@ pub fn prepare() {
             return;
         }
         let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
-        let (text, title) = (wide(&format!("Warlords had to stop.\n\n{p}")), wide("Warlords"));
+        let (text, title) = (wide(&format!("Hamlets had to stop.\n\n{p}")), wide("Hamlets"));
         // SAFETY: both texts end in a zero and live until the box is closed. 0x10 is the error icon.
         unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), 0x10) };
     }));

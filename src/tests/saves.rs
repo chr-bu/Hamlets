@@ -32,8 +32,8 @@ fn saves_from_before_the_wildlife_still_open() {
     for _ in 0..200 {
         b.tick();
     }
-    // Real saves, when there are some to try: WARLORDS_SAVES="a.save b.save"
-    for f in std::env::var("WARLORDS_SAVES").unwrap_or_default().split_whitespace() {
+    // Real saves, when there are some to try: HAMLETS_SAVES="a.save b.save"
+    for f in std::env::var("HAMLETS_SAVES").unwrap_or_default().split_whitespace() {
         let mut s = decode(&std::fs::read(f).unwrap()).unwrap();
         let folk = s.live.len();
         for _ in 0..4800 {
@@ -111,4 +111,21 @@ fn saves_from_before_forced_marches_still_open() {
     old[..8].copy_from_slice(BEFORE_HASTE);
     let b = decode(&old).unwrap();
     assert!(b.played == s.played && b.live == s.live && b.toil.forced.is_empty() && b.toil.beaten.is_empty());
+}
+
+/// The game was called Warlords before: its lands come along once, and the old ones stay.
+#[test]
+fn lands_come_along_to_the_new_name() {
+    let at = std::env::temp_dir().join(format!("hamlets-test-{}", std::process::id()));
+    let (old, new) = (at.join("warlords"), at.join("hamlets"));
+    std::fs::create_dir_all(&old).unwrap();
+    std::fs::write(old.join("land.save"), "one").unwrap();
+    std::fs::write(old.join("settings.txt"), "two").unwrap();
+    crate::save::bring_over(&old, &new).unwrap();
+    let read = |p: &std::path::Path| std::fs::read_to_string(p.join("land.save")).unwrap();
+    assert!(read(&new) == "one" && read(&old) == "one" && new.join("settings.txt").exists() && !new.join("land.previous").exists());
+    std::fs::write(old.join("land.save"), "older").unwrap();
+    crate::save::bring_over(&old, &new).unwrap();
+    assert!(read(&new) == "one", "a land played under the new name must not be replaced");
+    std::fs::remove_dir_all(&at).unwrap();
 }

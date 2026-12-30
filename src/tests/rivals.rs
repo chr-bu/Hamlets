@@ -53,7 +53,7 @@ fn a_lord_comes_to_the_aid_of_a_village() {
     let v = s.villages.iter().position(|v| v.realm == 2).unwrap();
     let (c, a) = (s.villages[v].c, s.hosts.iter().find(|h| h.realm == PLAYER).unwrap().id);
     let theirs = s.hosts.iter().find(|h| h.realm == 2).unwrap().id;
-    // The Red Thane's captain is out in the fields when ours walks in.
+    // Macbeth's captain is out in the fields when ours walks in.
     s.order(theirs, Order::Go(c + vec2(0.0, 60.0)));
     run(&mut s, 40);
     s.host_mut(a).unwrap().pos = c + vec2(5.0, 0.0);

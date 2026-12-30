@@ -30,6 +30,7 @@ fn main() {
         return tools::shots(num("--seed", 7.0) as u32);
     }
     let seed = num("--seed", clock as f32) as u32;
+    save::move_in();
     // The title screen shows the land you left, or a fresh one.
     let sim = game::Game::load().unwrap_or_else(|_| sim::Sim::new(seed, sim::Rivals::Contested));
     let mut g = game::Game::new(sim);

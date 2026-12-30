@@ -720,7 +720,7 @@ fn village(ui: &mut egui::Ui, g: &mut Game, v: usize, next: &mut Option<Sel>) {
     ui.label(RichText::new("Whom they look to").color(DIM));
     for r in 0..REALMS {
         if vil.hearts[r] > 1.0 && (r > 0 || vil.realm == 0) {
-            bar(ui, if r as u8 == g.me { "You" } else { ["Themselves", "Blue", "Red", "Amber", "Violet"][r] }, vil.hearts[r], realm_col(r as u8));
+            bar(ui, if r as u8 == g.me { "You" } else { ["Themselves", "Hamlet", "Macbeth", "Portia", "Iago"][r] }, vil.hearts[r], realm_col(r as u8));
         }
     }
     ui.add_space(4.0);
@@ -1448,17 +1448,17 @@ fn rivals(ui: &mut egui::Ui, g: &mut Game) {
 
 /// The lords to choose from, and what they are like when somebody else leads them.
 const LORDS: [(u8, &str, &str); 4] = [
-    (1, "Blue Jarl", "Does a little of everything."),
-    (2, "Red Thane", "Conquers. Likes the villages of others better than free ones."),
-    (3, "Amber Lady", "Settles free villages, and holds on to them."),
-    (4, "Violet Earl", "Waits for a village that nobody looks after."),
+    (1, "Hamlet", "Does a little of everything."),
+    (2, "Macbeth", "Conquers. Likes the villages of others better than free ones."),
+    (3, "Portia", "Settles free villages, and holds on to them."),
+    (4, "Iago", "Waits for a village that nobody looks after."),
 ];
 fn lords(ui: &mut egui::Ui, g: &mut Game) {
     for (r, n, t) in LORDS {
         let on = g.new_lord == r;
         let c = realm_col(r).lerp_to_gamma(Color32::WHITE, if on { 0.5 } else { 0.38 });
         let b = egui::Button::new(RichText::new(n).color(c)).stroke(if on { Stroke::new(2.0_f32, GOLD) } else { Stroke::new(1.0_f32, EDGE) });
-        if ui.add(b).on_hover_text(format!("Play the {n}. When the computer leads this realm: {t}")).clicked() {
+        if ui.add(b).on_hover_text(format!("Play {n}. When the computer leads this realm: {t}")).clicked() {
             g.new_lord = r;
         }
     }
@@ -1469,7 +1469,7 @@ fn title(ctx: &egui::Context, g: &mut Game) {
         frame().inner_margin(Margin::symmetric(56, 34)).show(ui, |ui| {
             ui.set_width(420.0);
             ui.vertical_centered(|ui| {
-                ui.label(RichText::new("Warlords").size(76.0).color(GOLD));
+                ui.label(RichText::new("Hamlets").size(76.0).color(GOLD));
                 ui.label(RichText::new(concat!("Version ", env!("CARGO_PKG_VERSION"))).small().color(DIM));
                 ui.add_space(12.0);
                 if save_path().exists() && ui.add_sized([300.0, 42.0], egui::Button::new(RichText::new("Continue").size(23.0))).clicked() {
