@@ -368,10 +368,11 @@ impl Sim {
                 i += 1;
             }
         }
-        // Nobody is ever out of the game: friends always gather again.
+        self.tick_fate();
+        // Nobody is ever out of the game, except in a war: friends always gather again.
         if self.ticks % 400 == 0 {
             self.rested();
-            for realm in self.played.clone().into_iter().filter(|&r| self.captains(r) == 0).collect::<Vec<_>>() {
+            for realm in self.played.clone().into_iter().filter(|&r| self.captains(r) == 0 && !(self.deadly() && self.holdings(r) == 0)).collect::<Vec<_>>() {
                 let v = (0..self.villages.len()).max_by(|&a, &b| {
                     let s = |v: usize| self.villages[v].hearts[realm as usize] + if self.villages[v].realm == realm { 200.0 } else if self.villages[v].realm == 0 { 60.0 } else { 0.0 };
                     s(a).total_cmp(&s(b))
@@ -708,6 +709,7 @@ impl Sim {
         if how != Won::Joined {
             self.whisper(What::Rule, c, Some(by), realm, format!("The people of {n} are sullen. They may rise if no captain stays with them."));
         }
+        self.warn_of_the_end(old);
         self.buildings_dirty = true;
     }
 
@@ -848,7 +850,7 @@ impl Sim {
                 self.tell(What::Rule, pos, Some(cap), &[1, 2, 3, 4], format!("{lord} has no village left. {n} has laid down the banner, and the host has gone home."));
                 return self.disband(id);
             }
-            if self.temper() != Rivals::Contested {
+            if !self.contends() {
                 self.rival(id);
             }
         }
@@ -894,7 +896,7 @@ impl Sim {
                 Posture::Fierce => t >= 2.0,
             }
         } else {
-            self.temper() == Rivals::Contested && stronger && t >= 8.0
+            self.contends() && stronger && t >= 8.0
         };
         let leave = (weaker && t >= if pressed { 3.0 } else { 20.0 }) || (visitor && !stronger && t >= 40.0) || (visitor && t >= 120.0);
         let (foe_id, foe_cap, foe_realm, first) = (foe.id, foe.captain, foe.realm, me.facing().is_none() && foe.facing().is_none());

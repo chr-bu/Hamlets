@@ -207,3 +207,60 @@ fn a_lord_cannot_replace_a_beaten_captain_at_once() {
     s.toil.beaten.values_mut().for_each(|d| *d -= 2.0);
     assert!(named(&mut s));
 }
+
+/// The player's only village falls to Macbeth.
+fn bereft(rivals: Rivals) -> (Sim, usize) {
+    let mut s = Sim::new(7, rivals);
+    let home = s.villages.iter().position(|v| v.realm == PLAYER).unwrap();
+    s.villages[home].realm = 2;
+    s.villages[home].hearts = [0.0, 0.0, 80.0, 0.0, 0.0];
+    let h = s.host_mut(s.hosts.iter().find(|h| h.realm == PLAYER).unwrap().id).unwrap();
+    // Out of everybody's way, with enough to eat.
+    (h.food, h.posture) = (900.0, Posture::Gentle);
+    (s, home)
+}
+
+#[test]
+fn a_war_can_be_lost_and_nothing_else_can() {
+    // With a host in the field there are two days left.
+    let (mut s, home) = bereft(Rivals::War);
+    run(&mut s, 2);
+    assert!(!s.lost(PLAYER) && s.reprieve(PLAYER).is_some_and(|d| d > 1.9) && told(&s, "You have no hamlet left"));
+    let mut kept = decode(&encode(&s).unwrap()).unwrap();
+    assert_eq!(kept.reprieve(PLAYER), s.reprieve(PLAYER));
+    // Winning one in time is enough.
+    kept.villages[home].realm = PLAYER;
+    run(&mut kept, 2);
+    assert!(!kept.lost(PLAYER) && kept.reprieve(PLAYER).is_none() && told(&kept, "You have a home again"));
+    // Otherwise it is over, for good.
+    run(&mut s, 485);
+    assert!(s.lost(PLAYER) && s.captains(PLAYER) == 0 && told(&s, "All is lost"));
+    run(&mut s, 60);
+    assert!(s.captains(PLAYER) == 0 && decode(&encode(&s).unwrap()).unwrap().lost(PLAYER));
+    // Without a host it is over at once.
+    let (mut s, _) = bereft(Rivals::War);
+    let h = s.hosts.iter().find(|h| h.realm == PLAYER).unwrap().id;
+    s.disband(h);
+    run(&mut s, 2);
+    assert!(s.lost(PLAYER));
+    // Among rivals friends always gather again.
+    let (mut s, _) = bereft(Rivals::Contested);
+    let h = s.hosts.iter().find(|h| h.realm == PLAYER).unwrap().id;
+    s.disband(h);
+    run(&mut s, 30);
+    assert!(!s.lost(PLAYER) && s.reprieve(PLAYER).is_none() && s.captains(PLAYER) > 0);
+}
+
+/// Whoever sits still in a war is overrun.
+#[test]
+fn the_other_lords_come_for_the_last_hamlet() {
+    let years: Vec<Option<f32>> = [7, 23].into_par_iter().map(|seed| {
+        let mut s = Sim::new(seed, Rivals::War);
+        while s.day < 3.0 * YEAR && !s.lost(PLAYER) {
+            s.tick();
+        }
+        s.lost(PLAYER).then_some(s.day / YEAR)
+    }).collect();
+    println!("lost after {years:?} years");
+    assert!(years.iter().any(|y| y.is_some_and(|y| y > 1.0)), "{years:?}");
+}

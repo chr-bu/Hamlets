@@ -781,7 +781,7 @@ impl Sim {
         if realm == 0 || self.plays(realm) {
             return;
         }
-        let war = self.temper() == Rivals::Contested;
+        let war = self.contends();
         let t = self.town(v);
         let order = if war && t.weapons() < 10 {
             Some(if t.iron >= 6.0 { Make::Swords } else { Make::Bows })

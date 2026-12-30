@@ -41,6 +41,10 @@ pub fn shots(seed: u32) {
         let v = if off.is_some() || f(1) < 0.0 { g.sim.villages.iter().position(|v| v.realm == g.me).unwrap_or(0) } else { f(1) as usize };
         g.goal = gfx::scene::Camera { at: g.sim.villages[v].c + off.unwrap_or_default(), y: 0.0, yaw: f(3), dist: f(2), tilt: f(4) };
         g.mode = if p[5] == "title" { game::Mode::Title } else if p[5] == "menu" { game::Mode::Menu } else { game::Mode::Play };
+        if p[5] == "fallen" {
+            g.sim.fate.lost.insert(g.me);
+            g.fallen = true;
+        }
         g.help = p[5] == "help";
         g.sel = if p[5] == "village" { game::Sel::Village(v) } else { game::Sel::None };
         if p[5] == "person" {
@@ -255,6 +259,7 @@ pub fn simulate(seed: u32, years: f32) {
     let r = match arg("--rivals").as_deref() {
         Some("none") => sim::Rivals::None,
         Some("neighbourly") => sim::Rivals::Neighbourly,
+        Some("war") => sim::Rivals::War,
         _ => sim::Rivals::Contested,
     };
     let mut s = sim::Sim::led_by(lord(), seed, r);
@@ -292,6 +297,10 @@ pub fn simulate(seed: u32, years: f32) {
         had = now;
         if s.won && won_at.is_none() {
             won_at = Some(s.day / sim::YEAR);
+        }
+        if s.lost(s.first()) {
+            println!("ALL IS LOST after {:.2} years", s.day / sim::YEAR);
+            break;
         }
         for (_, how) in s.wild.fates.drain(..) {
             *fates.entry(if let Some(i) = how.find(" fell to ") { how[..i].to_string() + " was shot." } else { how }).or_insert(0) += 1;

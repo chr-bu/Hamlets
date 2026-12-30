@@ -42,6 +42,10 @@ The game saves itself every five minutes and when you leave, to `~/.local/share/
 
 There is no hurry: a land takes several years. A gentle captain wins a village in two or three days of talk and help. A firm one is quicker if the host is strong, and a fierce one takes the village by force. The people remember which it was. Until they are loyal they send no followers, and sullen ones may rise and leave you unless a captain stays with them. In winter the other lords keep to their villages.
 
+## War
+
+In *Alone*, *Neighbours* and *Rivals* you cannot lose: nobody takes your last village. In *War* they do. From the second year on a last hamlet is what the other lords want most, so do not sit still: walls, a host at home and a second village are the best protection. If it falls while you have a host in the field, you have two days to win another. Your own people never rise in the last village you have.
+
 ## Houses
 
 Villages build houses by themselves, for 60 timber each. As the houses fill up fewer children are born and people are less cheerful, so a village that spends all its timber on weapons stops growing. Its box tells whether it is crowded, and what it lacks.
@@ -52,7 +56,7 @@ Trade runs by itself. Every village makes something its surroundings are good fo
 
 ## What you can see
 
-With *Rivals*, the hosts of the other lords are only in view in your own land, near your own hosts, and where you have a spy. Their villages show only how many people they have, their walls and whom they look to, until you have a spy there. Send a spy from the panel of a village that is not yours, for 40 wares from a loyal village. In the spy's own panel you can have them join a host they have found, or call them home. The other lords are not hampered by the fog, and it lifts when there is peace.
+With *Rivals* and *War*, the hosts of the other lords are only in view in your own land, near your own hosts, and where you have a spy. Their villages show only how many people they have, their walls and whom they look to, until you have a spy there. Send a spy from the panel of a village that is not yours, for 40 wares from a loyal village. In the spy's own panel you can have them join a host they have found, or call them home. The other lords are not hampered by the fog, and it lifts when there is peace.
 
 ## Sailing on
 

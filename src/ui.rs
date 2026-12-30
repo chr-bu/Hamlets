@@ -99,6 +99,9 @@ pub fn draw(ctx: &egui::Context, g: &mut Game) {
     if g.voyage.is_some() {
         voyage(ctx, g);
     }
+    if g.fallen {
+        fallen(ctx, g);
+    }
     if let Some((t, left)) = &g.toast {
         egui::Area::new("toast".into()).anchor(Align2::CENTER_TOP, vec2(0.0, 118.0)).interactable(false).show(ctx, |ui| {
             ui.set_opacity(left.min(1.0));
@@ -169,6 +172,48 @@ fn voyage(ctx: &egui::Context, g: &mut Game) {
         Game::keep_old_save();
         g.sail();
         g.save(false);
+    }
+}
+
+/// All is lost: what now?
+fn fallen(ctx: &egui::Context, g: &mut Game) {
+    let isles = g.sim.saga.isles.len();
+    let (mut again, mut back, mut new, mut watch) = (false, false, false, false);
+    egui::Area::new("fallen".into()).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).order(egui::Order::Foreground).show(ctx, |ui| {
+        frame().fill(PANEL.to_opaque()).inner_margin(Margin::symmetric(40, 26)).show(ui, |ui| {
+            ui.set_width(440.0);
+            ui.vertical_centered(|ui| {
+                ui.label(RichText::new("All is lost").size(38.0).color(GOLD));
+                let years = g.sim.day / YEAR;
+                let time = if years < 1.0 { "less than a year".to_string() } else { format!("{} year{}", years as u32, if years < 2.0 { "" } else { "s" }) };
+                ui.label(format!("Your last hamlet has fallen, after {time} on this land. The people go on without you."));
+                ui.add_space(12.0);
+                let big = |ui: &mut egui::Ui, t: &str| ui.add_sized([340.0, 40.0], egui::Button::new(RichText::new(t).size(20.0))).clicked();
+                if isles == 0 {
+                    again = big(ui, "Try this land again");
+                } else {
+                    back = big(ui, "Return to the last island");
+                }
+                new = big(ui, "Choose another land");
+                watch = ui.add_sized([340.0, 34.0], egui::Button::new("Watch what becomes of it")).clicked();
+            });
+        });
+    });
+    if watch || new {
+        g.fallen = false;
+    }
+    if new {
+        (g.mode, g.sel, g.follow) = (Mode::Title, Sel::None, false);
+    }
+    if again {
+        g.try_again();
+    }
+    if back {
+        match g.turn_back() {
+            // From there they can set out again.
+            Ok(()) => g.plan_voyage(),
+            Err(e) => g.say(format!("The last island cannot be opened: {e}")),
+        }
     }
 }
 
@@ -352,7 +397,11 @@ fn top(ctx: &egui::Context, g: &mut Game) {
                     let sky = match g.sim.sky { Sky::Clear => "clear", Sky::Cloudy => "cloudy", Sky::Rain => "rain", Sky::Mist => "mist", Sky::Snow => "snow" };
                     let mut c = part.to_string();
                     c[..1].make_ascii_uppercase();
-                    ui.label(RichText::new(format!("{c}, {sky}")).small().color(DIM));
+                    match g.sim.reprieve(g.me) {
+                        Some(d) => ui.label(RichText::new(format!("No hamlet left. {d:.1} days to win one!")).small().color(GOLD)),
+                        None if g.sim.lost(g.me) => ui.label(RichText::new("All is lost").small().color(GOLD)),
+                        None => ui.label(RichText::new(format!("{c}, {sky}")).small().color(DIM)),
+                    };
                 });
                 balance(ui, g);
                 ui.vertical(|ui| {
@@ -1417,7 +1466,8 @@ fn help(ctx: &egui::Context, g: &mut Game) {
             ui.set_width(620.0);
             ui.label(RichText::new("Welcome").size(34.0).color(GOLD));
             ui.label("One village looks to you, and a captain is waiting by the fire. Everyone you see has a name, a family and work to do.");
-            ui.label("Choose your captain below, then right-click another village to send them there. Win two villages in three and you can sail on to another land with your captains, or stay in peace. There is no hurry, and you cannot lose.");
+            ui.label("Choose your captain below, then right-click another village to send them there. Win two villages in three and you can sail on to another land with your captains, or stay in peace.");
+            ui.label(if g.sim.deadly() { "This is war: the other lords will take your last hamlet if they can, and then all is lost." } else { "There is no hurry, and you cannot lose." });
             ui.add_space(8.0);
             egui::Grid::new("keys").num_columns(2).spacing([24.0, 5.0]).show(ui, |ui| {
                 for (k, t) in KEYS {
@@ -1435,10 +1485,11 @@ fn help(ctx: &egui::Context, g: &mut Game) {
     });
 }
 
-const RIVALS: [(Rivals, &str, &str); 3] = [
+const RIVALS: [(Rivals, &str, &str); 4] = [
     (Rivals::None, "Alone", "No other lords. Every village is free to choose you."),
     (Rivals::Neighbourly, "Neighbours", "Three other lords, who only court free villages."),
     (Rivals::Contested, "Rivals", "Three other lords with plans of their own. They join forces, march on your villages and come to the aid of theirs. You only see their hosts near your own people."),
+    (Rivals::War, "War", "Like Rivals, but nobody spares your last hamlet. This one can be lost."),
 ];
 fn rivals(ui: &mut egui::Ui, g: &mut Game) {
     for (r, n, t) in RIVALS {
@@ -1517,7 +1568,10 @@ fn menu(ctx: &egui::Context, g: &mut Game) {
                 if ui.button("Back to the land").clicked() {
                     g.mode = Mode::Play;
                 }
-                if g.sim.won && ui.button("Sail for a new land").clicked() {
+                if g.sim.lost(g.me) && ui.button("Leave this land").clicked() {
+                    (g.mode, g.fallen) = (Mode::Play, true);
+                }
+                if g.sim.won && !g.sim.lost(g.me) && ui.button("Sail for a new land").clicked() {
                     g.mode = Mode::Play;
                     g.plan_voyage();
                 }
@@ -1673,6 +1727,26 @@ mod tests {
 
     fn press(ctx: &egui::Context, g: &mut Game, pos: Pos2, pressed: bool) {
         pass(ctx, g, vec![egui::Event::PointerMoved(pos), egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() }]);
+    }
+
+    #[test]
+    fn the_choice_after_a_defeat() {
+        let (ctx, mut g) = game();
+        g.sim.rivals = Rivals::War;
+        g.sim.fate.lost.insert(g.me);
+        g.update(0.01);
+        assert!(g.fallen);
+        let t = g.sim.ticks;
+        (0..20).for_each(|_| g.update(0.1));
+        assert_eq!(g.sim.ticks, t);
+        click(&ctx, &mut g, "Watch what becomes of it");
+        (0..20).for_each(|_| g.update(0.1));
+        assert!(!g.fallen && g.sim.ticks > t);
+        g.mode = Mode::Menu;
+        click(&ctx, &mut g, "Leave this land");
+        assert!(g.fallen && g.mode == Mode::Play);
+        click(&ctx, &mut g, "Try this land again");
+        assert!(!g.fallen && !g.sim.lost(g.me) && g.sim.rivals == Rivals::War && g.sim.holdings(g.me) == 1 && g.sim.world.seed == 7);
     }
 
     #[test]

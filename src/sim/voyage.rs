@@ -53,7 +53,7 @@ pub struct Crew {
 impl Sim {
     /// How the other lords behave. Peace turns rivals into neighbours.
     pub fn temper(&self) -> Rivals {
-        if self.saga.peace && self.rivals == Rivals::Contested { Rivals::Neighbourly } else { self.rivals }
+        if self.saga.peace && matches!(self.rivals, Rivals::Contested | Rivals::War) { Rivals::Neighbourly } else { self.rivals }
     }
     pub(super) fn waits(&self, id: Pid) -> bool {
         self.saga.waiting.contains(&id)
@@ -142,7 +142,7 @@ impl Sim {
             return;
         }
         self.saga.peace = true;
-        if self.rivals != Rivals::Contested {
+        if !matches!(self.rivals, Rivals::Contested | Rivals::War) {
             return;
         }
         self.lords.clear();

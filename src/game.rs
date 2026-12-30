@@ -59,6 +59,9 @@ pub struct Game {
     pub won_seen: bool,
     /// The plan for a voyage while the player makes up their mind: which land, how the lords there behave, and who leads.
     pub voyage: Option<Voyage>,
+    /// The land is lost, and the player has not said yet what to do about it.
+    pub fallen: bool,
+    pub lost_seen: bool,
     pub names: Vec<(Vec2, Vec2, Sel)>, // where the names of villages, captains and spies are on the screen, to be clicked
     pub fresh_land: bool, // the renderer must reload the ground
     pub splat_age: f32,
@@ -98,7 +101,7 @@ impl Game {
         let (seen, me) = (sim.day, sim.first());
         Game {
             me, sim, decor, goal: cam.clone(), cam, vp: Mat4::IDENTITY, eye: Vec3::ZERO, size: vec2(1.0, 1.0), sel: Sel::None, active, follow: false, speed: 1.0, paused: false,
-            acc: 0.0, mode: Mode::Title, all_news: false, news: true, help: false, borders: true, ask: None, toast: None, ping: None, won_seen, voyage: None, names: vec![], fresh_land: true,
+            acc: 0.0, mode: Mode::Title, all_news: false, news: true, help: false, borders: true, ask: None, toast: None, ping: None, won_seen, voyage: None, fallen: false, lost_seen: false, names: vec![], fresh_land: true,
             splat_age: 0.0, since_save: 0.0, new_seed: 0, new_rivals: Rivals::Contested, new_lord: me, mini: None, quit: false, music: true, sound: true, scale: if MAC { 1.0 } else { 1.1 }, seen,
             sharp: if MAC { 0.7 } else { 1.0 }, sharp_now: 1.0, ease: MAC, light: MAC, log: 0.0,
         }
@@ -119,6 +122,20 @@ impl Game {
         let lead = self.active.and_then(|a| self.sim.host(a)).map(|h| h.captain).filter(|c| go.contains(c)).or(go.first().copied());
         self.voyage = Some(Voyage { seed: self.sim.course(0), tack: 0, rivals: self.sim.rivals, lead });
         self.won_seen = true;
+    }
+    /// The same land once more, from the first day.
+    pub fn try_again(&mut self) {
+        let s = Sim::led_by(self.me, self.sim.world.seed, self.sim.rivals);
+        self.enter(s);
+    }
+    /// Back to the island they came from, which was kept when they sailed.
+    pub fn turn_back(&mut self) -> Result<(), String> {
+        let old = std::fs::read(save_path().with_extension("previous")).map_err(|e| e.to_string()).and_then(|b| decode(&b))?;
+        if old.saga.isles.len() + 1 != self.sim.saga.isles.len() || self.sim.saga.isles.last().is_none_or(|i| i.seed != old.world.seed) {
+            return Err("it is another land".into());
+        }
+        self.enter(old);
+        Ok(())
     }
     pub fn stay(&mut self) {
         self.command(Command::Peace);
@@ -197,7 +214,7 @@ impl Game {
     }
 
     pub fn update(&mut self, dt: f32) {
-        let run = if self.paused || self.mode == Mode::Menu || self.voyage.is_some() { 0.0 } else { self.speed };
+        let run = if self.paused || self.mode == Mode::Menu || self.voyage.is_some() || self.fallen { 0.0 } else { self.speed };
         self.acc += dt.min(0.1) * run;
         let t = std::time::Instant::now();
         while self.acc >= DT {
@@ -258,6 +275,10 @@ impl Game {
         }
         if self.sim.won && !self.won_seen && self.mode == Mode::Play {
             self.plan_voyage();
+        }
+        if self.sim.lost(self.me) && !self.lost_seen && self.mode == Mode::Play {
+            (self.fallen, self.lost_seen) = (true, true);
+            self.voyage = None;
         }
         if let Some(t) = &mut self.toast {
             t.1 -= dt;

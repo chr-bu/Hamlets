@@ -41,7 +41,7 @@ pub struct Watch {
 impl Sim {
     /// There is only fog where there are rivals, and it lifts when there is peace.
     pub fn foggy(&self) -> bool {
-        self.temper() == Rivals::Contested
+        self.contends()
     }
     /// Does this realm have anybody who can see what goes on here?
     pub fn in_sight(&self, realm: u8, p: Vec2) -> bool {

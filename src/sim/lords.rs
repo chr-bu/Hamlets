@@ -66,7 +66,7 @@ const SIGHT: f32 = 46.0;
 
 impl Sim {
     pub(super) fn tick_lords(&mut self) {
-        if self.temper() != Rivals::Contested {
+        if !self.contends() {
             return;
         }
         self.lords.resize(REALMS, Lord::default());
@@ -156,10 +156,13 @@ impl Sim {
         }
         // A few things at a time, and a rest in between.
         // Content with a third of the land: nobody swallows it whole, and there is always a way back.
+        // In a war they want half of it, and a last hamlet is worth a campaign to those who have even that.
         // Nor does anybody set out in winter.
-        let room = if self.season() == Season::Winter || own.len() >= self.villages.len() / 3 + nat.busy { 0 } else { 1 + own.len() / 4 + nat.busy };
+        let share = if self.deadly() { self.villages.len() / 2 } else { self.villages.len() / 3 };
+        let full = own.len() >= share + nat.busy;
+        let room = if self.season() == Season::Winter || full && !self.deadly() { 0 } else if full { 1 } else { 1 + own.len() / 4 + nat.busy };
         while !ready.is_empty() && now >= lord.rest && lord.plans.iter().filter(|p| matches!(p.aim, Aim::Win(_))).count() < room {
-            let Some(c) = self.choose(realm, lord, &ready, &nat) else { break };
+            let Some(c) = self.choose(realm, lord, &ready, &nat, full) else { break };
             ready.retain(|h| !c.hosts.contains(h));
             if let (Aim::Win(v), true) = (c.aim, c.hosts.len() > 1) {
                 let to = self.villages[v].realm;
@@ -318,7 +321,7 @@ impl Sim {
         (if self.stands(v) { f32::INFINITY } else { self.guard_might(v) + hosts }, self.storm(v) + hosts)
     }
 
-    fn choose(&self, realm: u8, lord: &Lord, ready: &[u32], nat: &Nature) -> Option<Campaign> {
+    fn choose(&self, realm: u8, lord: &Lord, ready: &[u32], nat: &Nature, full: bool) -> Option<Campaign> {
         let total: usize = self.villages.len();
         let mut best: Option<(f32, Campaign)> = None;
         for v in 0..total {
@@ -326,8 +329,9 @@ impl Sim {
             if vil.realm == realm || lord.shy.iter().any(|s| s.0 == v) || lord.plans.iter().any(|p| p.aim == Aim::Win(v)) {
                 continue;
             }
-            // Nobody takes a player's last village: you cannot lose.
-            if self.plays(vil.realm) && self.holdings(vil.realm) <= 1 {
+            // Nobody takes a player's last village, except in a war: you cannot lose.
+            let last = self.plays(vil.realm) && self.holdings(vil.realm) <= 1;
+            if last && !self.deadly() || full && !last {
                 continue;
             }
             // One that has just been fought over is not worth another fight yet.
@@ -367,6 +371,10 @@ impl Sim {
                 score += nat.free + 12.0 - if enough { 0.0 } else { 14.0 };
             } else {
                 score += nat.war;
+                // To be rid of somebody for good, once everybody has found their feet.
+                if last && self.day > YEAR {
+                    score += 30.0;
+                }
                 // One who leads by far is everybody's concern, and old quarrels can wait.
                 let lead = self.holdings(lord.foe) as f32 / total as f32 - 0.22;
                 if vil.realm == lord.foe {

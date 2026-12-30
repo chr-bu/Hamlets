@@ -5,7 +5,11 @@ What has changed in each release of Hamlets, newest first. The downloads are on 
 
 ## Unreleased
 
-Nothing yet.
+### Added
+- A new kind of land: *War*. The other lords play as in *Rivals*, but they go for half the land instead of a third, and nobody spares your last hamlet. When it falls you have two days to win another, if you still have a host in the field. Otherwise all is lost, and you can try the land again, return to the island before it, choose another, or watch what becomes of it. The other kinds of land still cannot be lost.
+
+### Changed
+- Lands saved with this version do not open in earlier ones.
 
 ## 0.1.13 (2026-12-30)
 
