@@ -1768,8 +1768,9 @@ impl Sim {
         let day = self.day;
         self.wild.shots.push((me, q.pos));
         let skill = self.p(id).skill;
-        let hit = (0.35 + skill * 0.4) * if matches!(q.act, Act::Flee | Act::Fly) { 0.45 } else { 1.0 } * if q.sp == Sp::Hare { 0.75 } else { 1.0 };
+        let hit = (0.35 + skill * 0.4 + self.knack(id, Knack::Archery) * 0.15) * if matches!(q.act, Act::Flee | Act::Fly) { 0.45 } else { 1.0 } * if q.sp == Sp::Hare { 0.75 } else { 1.0 };
         let name = q.sp.spec().name;
+        self.learn(id, Knack::Archery, 0.02);
         if !self.rng.chance(hit) {
             if matches!(q.sp, Sp::Boar | Sp::Wolf) && self.rng.chance(0.14) {
                 let p = self.pm(id);

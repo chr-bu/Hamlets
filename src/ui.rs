@@ -583,6 +583,14 @@ fn person(ui: &mut egui::Ui, g: &mut Game, id: Pid, next: &mut Option<Sel>) {
         bar(ui, "Mood", p.mood, Color32::from_rgb(206, 164, 78));
         bar(ui, "Health", p.health, Color32::from_rgb(164, 88, 70));
         bar(ui, "Skill", p.skill * 100.0, Color32::from_rgb(106, 142, 104));
+        for k in Knack::SOLDIER.into_iter().filter(|&k| s.knack(id, k) >= 0.01) {
+            let v = s.knack(id, k);
+            let r = ui.horizontal(|ui| {
+                bar(ui, k.spec().name, v * 100.0, GOLD.gamma_multiply(0.8));
+                ui.label(RichText::new(crate::sim::captain::rank_name(v)).small().color(DIM));
+            });
+            r.response.on_hover_text(k.spec().tip);
+        }
     }
     ui.add_space(4.0);
     let mut pet = None;
@@ -850,7 +858,8 @@ fn count(n: usize, m: Make) -> String {
 /// "14 people, 3 bows, 5 swords"
 fn arms(s: &Sim, h: &Host) -> String {
     let l = Make::ALL.iter().map(|&m| (s.armed(h, m), m)).filter(|a| a.0 > 0).map(|(n, m)| format!(", {}", count(n, m)));
-    format!("{} people{}", h.size(), l.collect::<String>())
+    let old = match s.veterans(h) { 0 => String::new(), n => format!(", {n} seasoned") };
+    format!("{} people{old}{}", h.size(), l.collect::<String>())
 }
 
 fn house(ui: &mut egui::Ui, g: &mut Game, b: u32, next: &mut Option<Sel>) {
@@ -1077,11 +1086,11 @@ fn host(ui: &mut egui::Ui, g: &mut Game, h: u32, next: &mut Option<Sel>) {
         ui.set_width(380.0);
         for &p in [host.captain].iter().chain(&host.members) {
             let q = g.sim.p(p);
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if link(ui, q.full()) {
                     *next = Some(Sel::Person(p));
                 }
-                let role = if q.captain { "captain" } else { q.job.title() };
+                let role = if q.captain { "captain".into() } else { format!("{}, {}", g.sim.grade(p), q.job.title()) };
                 let with = g.sim.gear(p).map_or(String::new(), |m| format!(", with a {}", m.spec().one));
                 ui.label(RichText::new(format!("{role} from {}{with}", g.sim.villages[q.village as usize].name)).small().color(DIM));
             });
@@ -1126,7 +1135,12 @@ fn captains(ctx: &egui::Context, g: &mut Game) {
                                         ui.label(RichText::new(format!("{} strong, {:.0} food", h.size(), h.food)).small().color(if low { Color32::from_rgb(226, 120, 86) } else { DIM }));
                                     });
                                 });
-                                ui.label(RichText::new(h.describe(&g.sim)).small());
+                                ui.with_layout(egui::Layout::right_to_left(Align::Min), |ui| {
+                                    if let n @ 1.. = g.sim.veterans(h) {
+                                        ui.label(RichText::new(format!("{n} seasoned")).small().color(GOLD)).on_hover_text("Soldiers who have been through many battles. They strike harder, are hurt less, and hit more often with a bow.");
+                                    }
+                                    ui.with_layout(egui::Layout::left_to_right(Align::Min).with_main_wrap(true), |ui| ui.label(RichText::new(h.describe(&g.sim)).small()));
+                                });
                                 ui.horizontal(|ui| {
                                     // Room for all five side by side.
                                     ui.spacing_mut().item_spacing.x = 4.0;
@@ -1182,7 +1196,7 @@ fn ask(ctx: &egui::Context, g: &mut Game) {
     let (shut, holds) = (g.sim.town(v).shut(), !own && g.sim.holds_out(v));
     let inside = holds && g.sim.intrudes(h, v);
     // Walls and gates are no help against those who are past them.
-    let bare = g.sim.defenders(v) + g.sim.defenders(v).min(g.sim.town(v).weapons() as f32) * 0.4;
+    let bare = g.sim.defence(v) + g.sim.defence(v).min(g.sim.town(v).weapons() as f32) * 0.4;
     let storm = if inside { bare.ceil() } else if shut { g.sim.storm(v).ceil() } else { guard };
     let (smith, short) = (Make::suited(posture).spec(), g.sim.town(v).iron < Make::suited(posture).spec().iron);
     let foes: Vec<(u32, String, String)> = g.sim.strangers(v, g.me).iter().filter(|f| g.sim.sees_host(g.me, f)).map(|f| (f.id, g.sim.p(f.captain).name.clone(), arms(&g.sim, f))).collect();

@@ -238,7 +238,7 @@ impl Sim {
 
     /// What it takes to storm a village: those who fall before the gate, and those needed behind it.
     pub fn storm(&self, v: usize) -> f32 {
-        let (n, t) = (self.defenders(v) * 0.9, self.town(v));
+        let (n, t) = (self.defence(v) * 0.9, self.town(v));
         if !t.shut() {
             return n;
         }

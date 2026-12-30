@@ -152,3 +152,77 @@ fn experience_makes_captains_better() {
     assert!(new.2 > 0.05 && new.3 > 0.0);
     assert!(old.0 * 10 < new.0 * 9 && old.1 * 10 < new.1 * 9);
 }
+
+/// Everybody of a host stands together in one place, unhurt and with bare hands.
+fn line_up(s: &mut Sim, h: u32, at: Vec2) {
+    let h = s.host_mut(h).unwrap();
+    h.pos = at;
+    for m in h.members.clone().into_iter().chain([h.captain]) {
+        (s.pm(m).pos, s.pm(m).health) = (at, 100.0);
+        s.set_gear(m, None);
+    }
+}
+
+/// Two hosts of the same size meet. Those of the first know as much as they are told to.
+fn duel(seed: u32, arms: f32) -> bool {
+    let (mut s, a, b) = meeting_in(seed, Rivals::Contested, Posture::Fierce, 16, 16);
+    let (cap, foe) = (s.host(a).unwrap().captain, s.host(b).unwrap().captain);
+    let c = s.host(b).unwrap().pos;
+    line_up(&mut s, a, c - vec2(3.0, 0.0));
+    line_up(&mut s, b, c + vec2(3.0, 0.0));
+    for m in s.host(a).unwrap().members.clone() {
+        s.skills.insert(m, vec![0.0, 0.0, 0.0, 0.0, arms]);
+    }
+    s.order(a, Order::Attack(b));
+    for _ in 0..240 {
+        run(&mut s, 1);
+        if s.toil.beaten.contains_key(&foe) || s.toil.beaten.contains_key(&cap) || s.p(foe).dead.is_some() || s.p(cap).dead.is_some() {
+            break;
+        }
+    }
+    s.toil.beaten.contains_key(&foe) || s.p(foe).dead.is_some()
+}
+
+#[test]
+fn veterans_win_battles() {
+    let wins = |arms: f32| (1..=12).collect::<Vec<u32>>().into_par_iter().filter(|&k| duel(k, arms)).count();
+    let (green, old) = (wins(0.0), wins(0.9));
+    println!("won {green} of 12 green, {old} of 12 as veterans");
+    assert!(old >= 9 && old > green);
+}
+
+#[test]
+fn soldiers_learn_in_battle_and_keep_it_at_home() {
+    let (mut s, a, b) = meeting(Rivals::Contested, Posture::Fierce, 24, 14);
+    let c = s.host(b).unwrap().pos;
+    line_up(&mut s, a, c - vec2(3.0, 0.0));
+    line_up(&mut s, b, c + vec2(3.0, 0.0));
+    let bare = s.might(s.host(a).unwrap());
+    s.order(a, Order::Attack(b));
+    for _ in 0..240 {
+        run(&mut s, 1);
+        if s.host(b).is_none() {
+            break;
+        }
+    }
+    assert!(s.host(b).is_none());
+    let us = s.host(a).unwrap().members.clone();
+    assert!(!us.is_empty() && us.iter().all(|&m| s.knack(m, Knack::Arms) > 0.05), "{:?}", us.iter().map(|&m| s.knack(m, Knack::Arms)).collect::<Vec<_>>());
+    assert!(s.grade(us[0]) == "green" && s.veterans(s.host(a).unwrap()) == 0);
+    // Enough of it, and they are worth more, and written down as such.
+    for &m in &us {
+        (0..10).for_each(|_| s.learn(m, Knack::Arms, 0.1));
+    }
+    assert!(s.veterans(s.host(a).unwrap()) == us.len() && s.might(s.host(a).unwrap()) > bare * 1.1 * us.len() as f32 / 24.0);
+    assert!(s.p(us[0]).log.iter().any(|l| l.1 == "Became a seasoned soldier."));
+    // At home they make their village harder to take, and are the first to be called again.
+    let v = s.p(us[0]).village as usize;
+    let ours: Vec<Pid> = us.iter().copied().filter(|&m| s.p(m).village as usize == v).collect();
+    s.disband(a);
+    assert!(ours.iter().all(|&m| s.knack(m, Knack::Arms) > 0.6) && s.defence(v) > s.defenders(v) + 0.5);
+    ours.iter().for_each(|&m| s.pm(m).health = 100.0);
+    let h = s.raise_captain(v, PLAYER).unwrap();
+    s.muster(h, v, 4);
+    assert!(s.host(h).unwrap().members.iter().filter(|m| ours.contains(m)).count() >= 4.min(ours.len() - 1));
+    assert!(s.grade(s.host(h).unwrap().members[0]) == "seasoned");
+}

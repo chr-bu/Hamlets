@@ -75,6 +75,15 @@ A captain who is renowned for something and falls in battle gets a monument in t
 
 In a fight they stay behind their followers. The other lords' captains learn too, at half the speed. To retreat, send the host somewhere else. A gentle enemy lets it go, a firm one strikes once more, and a fierce one does not let it get away. A captain who retreats does not have to rest.
 
+## Soldiers
+
+Followers learn too, and keep it for life, also when they go home to their fields.
+
+- **Fighting**: strikes harder and is hurt less. Learned in battle, most of all by beating a worthy enemy.
+- **Archery**: hits more often. Learned by shooting, in battle or on the hunt.
+
+They go from green to practised, seasoned and renowned. The host's panel shows it beside each name, and a captain's box tells how many are seasoned. When a village is asked for soldiers the veterans come first, and at home they make it harder to take. New captains are often found among them. The other lords' soldiers learn at half the speed.
+
 ## Smithies and walls
 
 Send a captain to one of your own villages and choose *Put the smithy to work*. A gentle captain gets ploughs (richer harvests), a firm one bows, a fierce one swords. Swords need iron, which comes from villages with a mine and travels with the traders. A host resting in its own village takes what is on the rack, and the Chronicle tells what was taken and how many are armed.

@@ -8,6 +8,8 @@ What has changed in each release of Hamlets, newest first. The downloads are on 
 ### Added
 - A new kind of land: *War*. The other lords play as in *Rivals*, but they go for half the land instead of a third, and nobody spares your last hamlet. When it falls you have two days to win another, if you still have a host in the field. Otherwise all is lost, and you can try the land again, return to the island before it, choose another, or watch what becomes of it. The other kinds of land still cannot be lost.
 
+- Soldiers learn by doing, like captains: *fighting* in battle, and *archery* in battle or on the hunt. Veterans strike harder, are hurt less and hit more often, and a host with many of them counts for more. They keep it for life: at home they make their village harder to take, and they are the first to come when you ask for soldiers again. See it beside the names in a host's panel, and in the captain's box. The other lords' soldiers learn at half the speed.
+
 ### Changed
 - Lands saved with this version do not open in earlier ones.
 

@@ -289,7 +289,7 @@ impl Sim {
                 return None;
             }
             let kids = p.children.iter().filter(|&&c| self.p(c).age(day) < 12.0).count() as f32;
-            let w = if p.is(Trait::Brave) { 3.0 } else { 0.0 } - if p.is(Trait::Timid) { 3.0 } else { 0.0 } - kids * 0.8 + if p.spouse.is_none() { 1.5 } else { 0.0 } + (i.wrapping_mul(2654435761) >> 24) as f32 / 160.0;
+            let w = self.prowess(i) * 8.0 + if p.is(Trait::Brave) { 3.0 } else { 0.0 } - if p.is(Trait::Timid) { 3.0 } else { 0.0 } - kids * 0.8 + if p.spouse.is_none() { 1.5 } else { 0.0 } + (i.wrapping_mul(2654435761) >> 24) as f32 / 160.0;
             Some((w, i))
         }).collect();
         c.sort_by(|a, b| b.0.total_cmp(&a.0));
@@ -677,7 +677,7 @@ impl Sim {
 
     /// What it takes to overawe a village: its people, the weapons on the rack, and the walls.
     pub fn guard_might(&self, v: usize) -> f32 {
-        let (n, t) = (self.defenders(v), self.town(v));
+        let (n, t) = (self.defence(v), self.town(v));
         let k = (n + n.min(t.weapons() as f32) * 0.4) * (1.0 + if t.guard { t.walls() * 0.8 } else { 0.0 });
         // Nobody opens a gate to those who could not have broken it down.
         if t.shut() { k.max(self.storm(v) * 1.25) } else { k }
@@ -966,7 +966,10 @@ impl Sim {
     }
 
     fn muster_militia(&mut self, h: u32, v: usize, n: usize) {
-        let c: Vec<Pid> = self.able(v).filter(|&p| !self.p(p).is(Trait::Timid)).take(n).collect();
+        // Those who know how come first.
+        let mut c: Vec<Pid> = self.able(v).filter(|&p| !self.p(p).is(Trait::Timid)).collect();
+        c.sort_by(|&a, &b| self.prowess(b).total_cmp(&self.prowess(a)));
+        c.truncate(n);
         for p in c {
             self.enlist(h, p);
         }
@@ -1020,6 +1023,7 @@ impl Sim {
             let arms = self.gear(m).map(|g| g.spec());
             let bow = arms.as_ref().and_then(|a| a.shot).filter(|s| l > 3.0 && l < s.spec().range);
             let harm = arms.map_or(1.0, |a| a.harm);
+            let keen = 1.0 + 0.25 * self.knack(m, Knack::Arms);
             let q = self.pm(m);
             q.task.kind = Kind::Fight;
             q.yaw = turn(q.yaw, d.x.atan2(d.y), DT * 9.0);
@@ -1033,12 +1037,15 @@ impl Sim {
                     self.loose(m, 1.3, s, t, fierce);
                 }
             } else if l <= 1.25 && swing {
-                hits.push((t, self.rng.range(4.0, 17.0) * trained * brave * harm));
+                hits.push((t, self.rng.range(4.0, 17.0) * trained * brave * harm * keen));
             }
         }
         let at = self.host(id).unwrap().pos;
         if self.ticks % 20 == 0 {
             self.learn(cap, Knack::Battle, 0.002);
+            for &m in ours.iter().filter(|&&m| m != cap) {
+                self.learn(m, Knack::Arms, 0.002);
+            }
         }
         for (t, dmg) in hits {
             if self.p(t).host == Some(foe) {
@@ -1076,6 +1083,7 @@ impl Sim {
             let to = &[lr, realm];
             self.tell(What::Clash, at, Some(cap), to, format!("{cn} drove off {ln}."));
             let beaten = self.host(lid).unwrap().captain;
+            self.blooded(id, lid);
             self.learn(cap, Knack::Battle, 0.09);
             self.learn(beaten, Knack::Battle, 0.04);
             if self.host(lid).unwrap().regular() && self.p(beaten).dead.is_none() {

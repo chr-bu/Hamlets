@@ -45,8 +45,14 @@ pub fn shots(seed: u32) {
             g.sim.fate.lost.insert(g.me);
             g.fallen = true;
         }
+        if p[5] == "veterans" {
+            let h = g.sim.host(g.active.unwrap()).unwrap().clone();
+            for (i, &m) in h.members.iter().enumerate() {
+                g.sim.skills.insert(m, vec![0.0, 0.0, 0.0, 0.0, i as f32 * 0.09, 0.3]);
+            }
+        }
         g.help = p[5] == "help";
-        g.sel = if p[5] == "village" { game::Sel::Village(v) } else { game::Sel::None };
+        g.sel = if p[5] == "village" { game::Sel::Village(v) } else if p[5] == "veterans" { game::Sel::Host(g.active.unwrap()) } else { game::Sel::None };
         if p[5] == "person" {
             g.meet_someone();
             g.goal.dist = f(2);
@@ -337,6 +343,12 @@ pub fn simulate(seed: u32, years: f32) {
     println!("goods: {}", sim::Good::ALL.iter().map(|&k| { let l: Vec<f32> = (0..s.villages.len()).map(|v| s.store(v, k)).collect(); format!("{} {:.0}/{:.0}/{:.0}", k.spec().name, l.iter().copied().fold(f32::MAX, f32::min), l.iter().sum::<f32>() / l.len() as f32, l.iter().copied().fold(0.0, f32::max)) }).collect::<Vec<_>>().join(", "));
     println!("monuments: {}", s.buildings.iter().filter(|b| b.kind == sim::BKind::Monument).map(|b| format!("{} in {} ({:.0} %)", s.p(b.folk[0]).full(), s.villages[b.village as usize].name, b.built * 100.0)).collect::<Vec<_>>().join(", "));
     println!("learned: {}", s.hosts.iter().filter(|h| h.regular()).map(|h| format!("{}:{}", h.realm, sim::Knack::ALL.iter().map(|&k| format!("{:.0}", s.knack(h.captain, k) * 100.0)).collect::<Vec<_>>().join("/"))).collect::<Vec<_>>().join("  "));
+    let grades = |l: Vec<sim::Pid>| ["green", "practised", "seasoned", "renowned"].map(|k| l.iter().filter(|&&p| s.grade(p) == k).count());
+    for r in 0..5u8 {
+        let field: Vec<_> = s.hosts.iter().filter(|h| h.realm == r).flat_map(|h| h.members.clone()).collect();
+        let home: Vec<_> = s.live.iter().copied().filter(|&p| s.p(p).host.is_none() && s.villages[s.p(p).village as usize].realm == r).collect();
+        println!("soldiers of {r}: in the field {:?}, at home {:?} (green, practised, seasoned, renowned)", grades(field), grades(home));
+    }
     let told = |w: &str| s.events.iter().filter(|e| e.text.contains(w)).count();
     let (mut iron, mut made) = (0.0, [0usize; 3]);
     for (v, t) in s.craft.towns.iter().enumerate() {

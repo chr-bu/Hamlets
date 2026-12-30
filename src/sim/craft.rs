@@ -213,9 +213,9 @@ impl Sim {
         }
         self.craft.gear[id as usize] = m;
     }
-    /// A host's strength: its people, what they carry, and how well they are led.
+    /// A host's strength: its people, what they carry and have learned, and how well they are led.
     pub fn might(&self, h: &Host) -> f32 {
-        let bare: f32 = h.members.iter().chain([&h.captain]).map(|&p| self.gear(p).map_or(1.0, |m| m.spec().might)).sum();
+        let bare: f32 = h.members.iter().chain([&h.captain]).map(|&p| self.gear(p).map_or(1.0, |m| m.spec().might) * self.valour(p)).sum();
         bare * (1.0 + 0.2 * self.knack(h.captain, Knack::Battle))
     }
     /// How many of a host carry something, for the interface.
@@ -366,10 +366,11 @@ impl Sim {
     pub(super) fn loose(&mut self, by: Pid, up: f32, kind: Missile, at: Pid, fierce: bool) {
         let s = kind.spec();
         let (from, aim) = (self.p(by).pos, self.p(at).pos);
-        let hit = self.rng.chance(s.hit * (0.7 + 0.6 * self.p(by).skill));
+        let hit = self.rng.chance(s.hit * (0.7 + 0.6 * self.p(by).skill) * (1.0 + 0.4 * self.knack(by, Knack::Archery)));
         let harm = if hit { self.rng.range(s.harm.0, s.harm.1) } else { 0.0 };
         let to = if hit { aim } else { aim + vec2(self.rng.range(-1.6, 1.6), self.rng.range(-1.6, 1.6)) };
         self.craft.shots.push(Shot { kind, from, to, up, t: 0.0, at, harm, fierce });
+        self.learn(by, Knack::Archery, if hit { 0.018 } else { 0.009 });
     }
     /// Bows are used before the lines meet.
     pub(super) fn volley(&mut self, by: u32, at: u32) {
@@ -389,6 +390,7 @@ impl Sim {
         if self.p(t).host.is_none() || self.p(t).dead.is_some() {
             return;
         }
+        let harm = harm * (1.0 - 0.2 * self.knack(t, Knack::Arms));
         self.pm(t).health -= harm;
         if self.p(t).health >= 25.0 {
             return;
