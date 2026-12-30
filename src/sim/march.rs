@@ -27,6 +27,8 @@ impl State {
             // A fight or a siege goes on as long as there is somebody to attack.
             (State::Fighting | State::Siege { .. }, Order::Attack(_)) => self,
             (State::Facing { foe, secs, .. }, Order::Hold) => State::Facing { foe, secs, then: None },
+            // Whoever left a fight is let past.
+            (State::Fighting, _) => State::Yielding,
             _ => State::Free,
         }
     }
@@ -46,6 +48,11 @@ impl State {
         Ok(if bool::deserialize(d)? { State::Fighting } else { State::Free })
     }
 }
+
+/// How far a parting blow reaches, in metres.
+const REACH: f32 = 3.0;
+/// For how many ticks those who let somebody go leave everybody in peace.
+const LET_GO: u64 = 1_200;
 
 impl Host {
     pub fn fighting(&self) -> bool {
@@ -75,6 +82,11 @@ impl Sim {
         };
         let Some(h) = self.host(id) else { return false };
         let (from, realm) = (h.pos, h.realm);
+        let leaving = h.fighting() && !matches!(o, Order::Attack(t) if h.order == Order::Attack(t));
+        if leaving && let Err(why) = self.may_leave(id, o) {
+            self.host_mut(id).unwrap().note = why;
+            return false;
+        }
         // Round villages where a rival host rests, if there is a way, but not round the one they are bound for.
         self.search.shun = match to {
             Some(t) => self.villages.iter().map(|v| v.c).filter(|&c| (c - t).length() > TOWN && self.hosts.iter().any(|o| o.realm != realm && o.camped() && o.at(c))).map(|c| (c, TOWN + 4.0)).collect(),
@@ -114,12 +126,84 @@ impl Sim {
             },
             None => vec![],
         };
+        if leaving && !self.break_off(id) {
+            return false;
+        }
         let h = self.host_mut(id).unwrap();
         h.path = path;
         h.order = o;
         h.note.clear();
         h.halted = 0.0;
         h.state = h.state.after(o);
+        true
+    }
+
+    /// Everybody who is fighting this host.
+    fn foes(&self, id: u32) -> Vec<u32> {
+        let own = self.host(id).map(|h| h.order);
+        self.hosts.iter().filter(|h| h.id != id && h.fighting() && (h.order == Order::Attack(id) || own == Some(Order::Attack(h.id)))).map(|h| h.id).collect()
+    }
+    /// The fierce host this one is fighting, which will not let it go.
+    pub fn held_by(&self, id: u32) -> Option<&Host> {
+        self.foes(id).into_iter().filter_map(|f| self.host(f)).find(|f| f.posture == Posture::Fierce)
+    }
+    /// Can this host turn its back on a fight? That is up to the other side: the fierce let nobody go.
+    fn may_leave(&self, id: u32, o: Order) -> Result<(), String> {
+        if !self.host(id).is_some_and(|h| self.plays(h.realm)) {
+            return Err(String::new()); // the computer's lords see it through
+        }
+        if o == Order::Hold {
+            return Err("They are in the thick of it. To retreat, send them somewhere.".into());
+        }
+        match self.held_by(id) {
+            Some(f) => Err(format!("{} is fierce, and will not let us go.", self.p(f.captain).name)),
+            None => Ok(()),
+        }
+    }
+    /// Turn away from a fight. The firm strike once more at those who are within reach, the gentle let them walk.
+    /// Returns whether there is still a host to lead away.
+    fn break_off(&mut self, id: u32) -> bool {
+        let foes = self.foes(id);
+        let Some(h) = self.host(id) else { return false };
+        let (realm, cap, at) = (h.realm, h.captain, h.pos);
+        let n = self.p(cap).full();
+        let (mut struck, mut names, mut to) = (false, vec![], vec![realm]);
+        for &f in &foes {
+            let Some(e) = self.host(f) else { continue };
+            let (ecap, epos, posture, militia) = (e.captain, e.pos, e.posture, e.militia.is_some());
+            names.push(self.p(ecap).full());
+            to.push(e.realm);
+            if posture == Posture::Firm {
+                for m in e.members.clone() {
+                    let from = self.p(m).pos;
+                    let Some(h) = self.host(id) else { break };
+                    let Some(&t) = h.members.iter().min_by(|&&a, &&b| (self.p(a).pos - from).length().total_cmp(&(self.p(b).pos - from).length())) else { break };
+                    if (self.p(t).pos - from).length() < REACH {
+                        struck = true;
+                        let harm = self.rng.range(4.0, 17.0) * self.gear(m).map_or(1.0, |g| g.spec().harm);
+                        self.hurt(t, harm, false);
+                    }
+                }
+            }
+            if militia {
+                self.disband(f); // home again
+            } else {
+                self.at_ease(f, epos);
+                let weary = self.ticks + LET_GO;
+                let e = self.host_mut(f).unwrap();
+                (e.order, e.weary, e.think) = (Order::Hold, e.weary.max(weary), e.think.max(LET_GO as f32 * DT));
+            }
+        }
+        if self.host(id).is_none() {
+            return false;
+        }
+        self.at_ease(id, at);
+        if !names.is_empty() {
+            let blows = if struck { ", under blows from behind" } else { "" };
+            self.tell(What::Clash, at, Some(cap), &to, format!("{n} has retreated from {}{blows}.", names.join(" and ")));
+            let day = self.day;
+            self.pm(cap).remember(day, format!("Retreated from {}.", names.join(" and ")));
+        }
         true
     }
 

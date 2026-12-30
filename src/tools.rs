@@ -23,7 +23,8 @@ pub fn shots(seed: u32) {
     let (w, h) = size.split_once('x').map(|(a, b)| (a.parse::<u32>().unwrap(), b.parse::<u32>().unwrap())).unwrap();
     let inst = gfx::wgpu_instance();
     let (mut gpu, _) = gfx::Gpu::new(&inst, None);
-    let mut g = game::Game::new(sim::Sim::led_by(lord(), seed, sim::Rivals::Contested));
+    let land = arg("--land").map(|f| crate::save::decode(&std::fs::read(&f).expect("no such land")).expect("not a land"));
+    let mut g = game::Game::new(land.unwrap_or_else(|| sim::Sim::led_by(lord(), seed, sim::Rivals::Contested)));
     g.size = glam::vec2(w as f32, h as f32);
     (gpu.sharp, gpu.light) = (num("--sharp", 1.0), std::env::args().any(|a| a == "--light"));
     g.light = gpu.light;

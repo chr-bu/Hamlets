@@ -3,6 +3,8 @@ pub mod mesh;
 pub mod scene;
 
 use crate::sim::Sim;
+use crate::falls::Fall;
+use crate::util::sstep;
 use crate::world::{N, OCC_FIELD};
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec3, Vec4, vec3};
@@ -424,7 +426,11 @@ impl Gpu {
             v.push([x, 0.0, z, 0.0, 0.0, 0.0]);
         }
         idx.extend([0, 2, 1, 1, 2, 3]);
-        for r in &s.world.rivers {
+        let falls: Vec<Fall> = s.world.falls().collect();
+        for (ri, r) in s.world.rivers.iter().enumerate() {
+            // Where it flows into another it slips under that one's water, or the two would show through each other.
+            let mouth = r.last().map(|e| e.p).unwrap_or_default();
+            let joins = s.world.rivers[..ri].iter().flatten().any(|q| (q.p - mouth).length() < 1.0);
             // The sea takes over where the river reaches its level.
             let end = r.iter().position(|p| p.y < 0.03).map_or(r.len(), |i| i + 1);
             let r = &r[..end];
@@ -436,16 +442,49 @@ impl Gpu {
                 let a = r[i.saturating_sub(1)];
                 let b = r[(i + 1).min(r.len() - 1)];
                 let d = (b.p - a.p).normalize_or(glam::Vec2::X);
-                let fall = ((a.y - b.y) / (b.p - a.p).length().max(0.1)).max(0.0);
-                let f = d * (0.9 + fall.min(0.5));
+                // Steep but whole: rapids.
+                let steep = ((a.y - b.y) / (b.p - a.p).length().max(0.1)).clamp(0.0, 0.5);
+                let near = |q: &Fall, to: f32| 1.0 - sstep(0.5, to, (p.p - q.lip).length());
+                let white = falls.iter().filter(|q| (p.y - q.low).abs() < 0.1).map(|q| near(q, 5.0 + q.drop())).fold(steep, f32::max);
+                let white = falls.iter().filter(|q| (p.y - q.top).abs() < 0.1 && (p.p - q.lip).length() < 1.0).fold(white, |a, _| a.max(0.45));
+                let f = d * (0.9 + steep);
+                // The water goes a little beyond the edge before it bends.
+                let edge = falls.iter().any(|q| q.lip == p.p && q.top == p.y);
+                let on = if edge { d * 0.25 } else { glam::Vec2::ZERO };
+                let sink = if joins { 0.05 * (1.0 - sstep(3.0, 9.0, (p.p - mouth).length())) } else { 0.0 };
                 for sd in [-1.0f32, 1.0] {
-                    let q = p.p + d.perp() * (p.w + 1.3) * sd;
-                    v.push([q.x, p.y + 0.02, q.y, f.x, f.y, 1.0]);
+                    let q = p.p + on + d.perp() * (p.w + if edge { 0.2 } else { 1.3 }) * sd;
+                    v.push([q.x, p.y + 0.02 - sink, q.y, f.x, f.y, 1.0 + white * 0.5]);
                 }
             }
             for i in 0..r.len() as u32 - 1 {
+                // Falling water is made below.
+                if falls.iter().any(|q| q.lip == r[i as usize].p && q.low == r[i as usize + 1].y) {
+                    continue;
+                }
                 let b = base + i * 2;
                 idx.extend([b, b + 1, b + 2, b + 1, b + 3, b + 2]);
+            }
+        }
+        for q in &falls {
+            const ACROSS: u32 = 6;
+            const DOWN: u32 = 10;
+            let base = v.len() as u32;
+            for j in 0..=DOWN {
+                // Closer together at the top, where it bends.
+                let y = q.drop() * (j as f32 / DOWN as f32).powi(2);
+                for i in 0..=ACROSS {
+                    let k = i as f32 / ACROSS as f32 * 2.0 - 1.0;
+                    // The middle leaps furthest, and it spreads a little on the way.
+                    let p = q.lip + q.dir * (0.2 + (q.out(y) - 0.25) * (1.0 - 0.3 * k * k + 0.12 * (k * 7.0 + q.lip.x).sin())) + q.dir.perp() * k * (q.w + 0.2 + y * 0.03);
+                    v.push([p.x, q.top + 0.02 - y, p.y, k * (q.w + 0.2), y, 2.0 + j as f32 / DOWN as f32]);
+                }
+            }
+            for j in 0..DOWN {
+                for i in 0..ACROSS {
+                    let b = base + j * (ACROSS + 1) + i;
+                    idx.extend([b, b + 1, b + ACROSS + 1, b + 1, b + ACROSS + 2, b + ACROSS + 1]);
+                }
             }
         }
         let buf = |d: &[u8], u| self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: d, usage: u });

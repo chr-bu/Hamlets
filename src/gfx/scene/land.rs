@@ -79,6 +79,28 @@ pub(super) fn odds(pic: &mut View, d: &Decor) {
             pic.put(M::Rock, plain(q - Vec3::Y * 0.25 * *k, k * 37.0, vec3(*k, k * 0.8, k * 1.1), 30));
         }
     }
+    for q in s.world.falls() {
+        let f = q.foot();
+        let away = (f - eye).length();
+        if away > pic.far(420.0) || !pic.sees(f, q.drop() + 4.0) {
+            continue;
+        }
+        let odd = hash2(q.lip.x as i32, q.lip.y as i32, 41);
+        // Boulders that came down with it lie on either side of the foot.
+        for k in 0..6 {
+            let r = |n: u32| hash2(k, (odd * 1000.0) as i32, n);
+            let sd = if k % 2 == 0 { 1.0 } else { -1.0 };
+            let size = (0.6 + 0.7 * r(1)) * (0.7 + q.drop() * 0.08);
+            let p = q.lip + q.dir * (0.3 + r(2) * (1.5 + q.drop() * 0.45)) + q.dir.perp() * sd * (q.w * (0.8 + 0.35 * r(3)) + 0.2);
+            let y = s.world.h(p).max(q.low - 0.35);
+            pic.put(M::Rock, plain(vec3(p.x, y - 0.1, p.y), r(4) * 6.28, vec3(size, size * (0.7 + 0.5 * r(5)), size * 1.1), 30));
+        }
+        let to = q.dir.y.atan2(q.dir.x);
+        let parts: &[f32] = if away < 160.0 { &[7.0, 8.0, 8.0] } else { &[7.0] };
+        for (i, kind) in parts.iter().enumerate() {
+            pic.puffs.push([f.x, f.y, f.z, *kind, q.drop(), odd * 50.0 + i as f32 * 3.0, q.w, to]);
+        }
+    }
     for (p, k) in &d.bushes {
         let q = pic.ground(*p);
         if (q - eye).length() < pic.far(240.0) && pic.sees(q, 1.5) {

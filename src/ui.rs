@@ -1083,9 +1083,9 @@ fn captains(ctx: &egui::Context, g: &mut Game) {
                                     ui.spacing_mut().item_spacing.x = 4.0;
                                     ui.spacing_mut().button_padding.x = 7.0;
                                     for (p, n, t) in [
-                                        (Posture::Gentle, "Gentle", "Ask kindly and take little. Slow, and nobody gets hurt. Gives way to a stronger host."),
-                                        (Posture::Firm, "Firm", "Lean on people. Quicker if you outnumber them, but they remember. Rival hosts must leave or fight."),
-                                        (Posture::Fierce, "Fierce", "Take what you came for. People will fight back, and some will die. Attacks rival hosts on sight."),
+                                        (Posture::Gentle, "Gentle", "Ask kindly and take little. Slow, and nobody gets hurt. Gives way to a stronger host, and lets others retreat from a fight."),
+                                        (Posture::Firm, "Firm", "Lean on people. Quicker if you outnumber them, but they remember. Rival hosts must leave or fight. Those who retreat are struck as they turn."),
+                                        (Posture::Fierce, "Fierce", "Take what you came for. People will fight back, and some will die. Attacks rival hosts on sight, and lets nobody retreat."),
                                     ] {
                                         if ui.selectable_label(h.posture == p, n).on_hover_text(t).clicked() {
                                             g.command(Command::Bearing(h.id, p));

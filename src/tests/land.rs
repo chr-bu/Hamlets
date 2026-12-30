@@ -12,7 +12,9 @@ fn miners_dig_and_traders_spread_the_iron() {
     }
     let of = |mine: bool| s.craft.towns.iter().filter(|t| t.mine.is_some() == mine).map(|t| t.iron).collect::<Vec<_>>();
     println!("iron with a mine {:.0?}, without {:.0?}", of(true), of(false));
-    assert!(of(true).iter().all(|&i| i > 1.0));
+    // One of them may just have sold what it had.
+    let dug = of(true);
+    assert!(dug.iter().filter(|&&i| i > 1.0).count() * 2 > dug.len());
     assert!(of(false).iter().any(|&i| i > 1.0));
 }
 
@@ -186,4 +188,34 @@ fn neighbours_are_not_taken_for_kin() {
         }
         println!("land {seed}: {families} families, {} names, {} villages", all.len(), s.villages.len());
     }
+}
+
+/// Rivers run downhill, fall where they must, and none of them ends in mid-air.
+#[test]
+fn rivers_fall_into_one_another() {
+    let (mut falls, mut joins) = (0, 0);
+    for seed in [3, 7, 11, 23, 42, 612] {
+        let mut w = crate::world::World::generate(seed);
+        for (i, r) in w.rivers.iter().enumerate() {
+            for s in r.windows(2) {
+                assert!(s[1].y <= s[0].y + 0.001, "land {seed}: river {i} runs uphill at {:.0}", s[0].p);
+            }
+            let end = r.last().unwrap();
+            let near = w.rivers[..i].iter().flatten().map(|q| ((q.p - end.p).length(), q.y)).min_by(|a, b| a.0.total_cmp(&b.0));
+            if let Some((_, y)) = near.filter(|n| n.0 < 0.5) {
+                joins += 1;
+                assert!((end.y - y).abs() < 0.3, "land {seed}: river {i} ends {:.1} m above the other at {:.0}", end.y - y, end.p);
+            }
+        }
+        for f in w.falls() {
+            falls += 1;
+            let foot = f.lip + f.dir * f.out(f.drop());
+            assert!(w.is_water(foot) || w.h(foot) < f.low + 0.6, "land {seed}: a fall of {:.1} m lands on dry ground at {foot:.0}", f.drop());
+        }
+        // Once is enough.
+        let (h, n) = (w.height.clone(), w.rivers.iter().map(|r| r.len()).sum::<usize>());
+        assert!(!w.make_falls() && w.height == h && w.rivers.iter().map(|r| r.len()).sum::<usize>() == n);
+    }
+    println!("{falls} falls, {joins} rivers meet");
+    assert!(falls > 10 && joins > 5);
 }

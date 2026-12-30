@@ -5,6 +5,14 @@ What has changed in each release of Hamlets, newest first. The downloads are on 
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.1.13 (2026-12-30)
+
+### Added
+- Retreat. Send a host somewhere in the middle of a fight, and it breaks off. Whether it can is up to the enemy: a gentle host lets you go, a firm one strikes once more as you turn, and a fierce one lets nobody get away. It works both ways, so be fierce if you want to finish it. A captain who retreats does not have to rest. The other lords do not retreat.
+- Waterfalls. Where a river goes over an edge the water now falls, streaked and white, into a churning pool with mist and boulders, and you can hear it when you are near. Steep rivers come down in steps, with pools between small falls. Lands you have already begun get them too.
+
 ### Changed
 - The game is now called Hamlets. It was called Warlords up to 0.1.12. The first time it starts it copies your land and settings from the old folder, and leaves the old ones where they were.
 - Everybody and every place on a new land is named out of Shakespeare: the people and their families, the villages, and the dogs. In a land you have already begun, people and villages keep the names they have.
@@ -12,6 +20,8 @@ What has changed in each release of Hamlets, newest first. The downloads are on 
 
 ### Fixed
 - A village that opens its gates to a host no longer announces it twice when the road winds.
+- A stream that met a larger river far below it stopped in mid-air.
+- The pattern on running water no longer turns to noise when you have played for a long time.
 
 ## 0.1.12 (2026-12-29)
 

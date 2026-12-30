@@ -69,7 +69,7 @@ Captains learn by doing, and lose what they know only when they die. Choose one 
 
 A captain who is renowned for something and falls in battle gets a monument in their home village.
 
-In a fight they stay behind their followers. The other lords' captains learn too, at half the speed.
+In a fight they stay behind their followers. The other lords' captains learn too, at half the speed. To retreat, send the host somewhere else. A gentle enemy lets it go, a firm one strikes once more, and a fierce one does not let it get away. A captain who retreats does not have to rest.
 
 ## Smithies and walls
 
@@ -88,7 +88,7 @@ Send a captain to one of your own villages and choose *Put the smithy to work*. 
 
 `--stand-in` plays your side as a sensible person might, to see how hard the other lords are to beat. `--lord 3` lets you play another lord, 1 to 4.
 
-`--atlas lands.png --seed 1` draws 24 lands on one sheet. Add `--bench` to time each picture. `--shots` renders without a window: day, village (-1 is yours), distance, yaw, tilt, interface, file.
+`--atlas lands.png --seed 1` draws 24 lands on one sheet. Add `--bench` to time each picture. `--shots` renders without a window: day, village (-1 is yours), distance, yaw, tilt, interface, file. `--land land.save` takes the pictures in a saved land instead of a new one.
 
 ## Where things are
 

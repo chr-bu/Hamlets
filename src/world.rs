@@ -93,7 +93,7 @@ impl Ord for Q {
     }
 }
 
-fn idx(x: usize, z: usize) -> usize {
+pub fn idx(x: usize, z: usize) -> usize {
     z * N + x
 }
 
@@ -138,6 +138,7 @@ impl World {
             dirty_trees: vec![],
         };
         w.make_rivers();
+        w.make_falls();
         w
     }
 

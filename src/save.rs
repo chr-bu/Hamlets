@@ -103,6 +103,9 @@ pub fn decode(b: &[u8]) -> Result<Sim, String> {
     if s.market.stalls.is_empty() {
         s.open_market();
     }
+    if s.world.make_falls() {
+        s.settle_fish();
+    }
     s.move_graves();
     s.find_lost_captains();
     s.buildings_dirty = true;

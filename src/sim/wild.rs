@@ -414,6 +414,16 @@ impl Sim {
     }
 
     /// Fill the island with animals. Deer from lands saved before there was wildlife keep their places.
+    /// The rivers of an older land have been given falls: find out again where on them the fish are.
+    pub fn settle_fish(&mut self) {
+        for s in &mut self.wild.shoals {
+            if let Some((r, k, _)) = &mut s.river
+                && let Some(l) = self.world.rivers.get(*r as usize)
+            {
+                *k = (0..l.len()).min_by(|&a, &b| (l[a].p - s.pos).length().total_cmp(&(l[b].p - s.pos).length())).unwrap_or(0) as f32;
+            }
+        }
+    }
     pub fn release_wild(&mut self) {
         let mut w = Wild::default();
         w.forage = (0..FG * FG).map(|i| if self.world.h((vec2((i % FG) as f32, (i / FG) as f32) + 0.5) * FGC) > 0.8 { 1.0 } else { 0.0 }).collect();

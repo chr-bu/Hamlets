@@ -13,6 +13,18 @@ fn walled(posture: Posture, size: usize) -> (Sim, usize, u32) {
     s.host_mut(h).unwrap().food = 900.0;
     s.host_mut(h).unwrap().posture = posture;
     s.order(h, Order::Village(v as u16, Deed::WinOver));
+    // They have come most of the way already, but are not in sight yet. Much can change during a march across the land,
+    // and how long that is differs from one kind of computer to another.
+    let q = s.host_mut(h).unwrap();
+    let mut left = 0.0;
+    let k = (1..q.path.len()).find(|&k| { left += (q.path[k] - q.path[k - 1]).length(); left > 190.0 }).unwrap_or(q.path.len() - 1);
+    q.path.truncate(k + 1);
+    q.pos = q.path[k];
+    q.trail.clear();
+    let (at, all) = (q.pos, q.members.iter().copied().chain([q.captain]).collect::<Vec<_>>());
+    for p in all {
+        s.pm(p).pos = at;
+    }
     (s, v, h)
 }
 
@@ -282,7 +294,7 @@ fn the_fierce_must_break_the_gates_under_fire() {
 fn walls_rise_faster_under_a_captain() {
     let days = |stay: bool, works: f32| {
         // Over a few lands, since it also matters what else people have to do.
-        let each: Vec<(f32, f32)> = [7, 11, 23].into_par_iter().map(|seed| {
+        let each: Vec<(f32, f32)> = [3, 7, 11, 23, 42].into_par_iter().map(|seed| {
         let mut s = Sim::new(seed, Rivals::None);
         let v = s.villages.iter().position(|v| v.realm == PLAYER).unwrap();
         let (h, c) = (s.hosts[0].id, s.hosts[0].captain);
@@ -303,9 +315,10 @@ fn walls_rise_faster_under_a_captain() {
         println!("captain {stay}, skill {works}: {:.0} % after three days, learned {:.2}", s.town(v).walls() * 100.0, s.knack(c, Knack::Works));
         (s.town(v).wall.as_ref().unwrap().share(), s.knack(c, Knack::Works))
         }).collect();
-        each.into_iter().fold((0.0, 0.0), |a, b| (a.0 + b.0 / 3.0, a.1 + b.1 / 3.0))
+        each.into_iter().fold((0.0, 0.0), |a, b| (a.0 + b.0 / 5.0, a.1 + b.1 / 5.0))
     };
     let (none, new, old) = (days(false, 0.0), days(true, 0.0), days(true, 0.9));
+    println!("walls after three days: {:.2} alone, {:.2} with a beginner, {:.2} with a builder", none.0, new.0, old.0);
     // A beginner's help is easily lost among everything else that goes on in three days.
     assert!(old.0 > none.0 * 1.1 && old.0 > new.0 && new.1 > 0.1);
 }

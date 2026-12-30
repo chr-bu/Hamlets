@@ -493,6 +493,7 @@ fn hear(g: &mut Game, mix: &Mutex<audio::Mix>) {
     m.crickets = k * (1.0 - day) * near * warm * (1.0 - s.wet);
     m.sea = k * wet;
     m.fire = k * if lit { (1.0 - sstep(8.0, 40.0, fire)) * near } else { 0.0 };
+    m.falls = k * near * s.world.falls().map(|f| (1.0 - (f.lip - g.cam.at).length() / 55.0).max(0.0).powi(2) * (0.35 + f.drop() * 0.13).min(1.0)).fold(0.0f32, f32::max);
     m.effects = k;
     m.music = if g.music { if feast && lit { 0.75 } else { 0.5 } } else { 0.0 };
     m.calls = calls;

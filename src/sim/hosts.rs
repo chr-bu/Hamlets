@@ -113,6 +113,15 @@ impl Host {
         if self.besieging() {
             return "Breaking down the gates.".into();
         }
+        if self.fighting() {
+            if !self.note.is_empty() {
+                return self.note.clone();
+            }
+            return match s.held_by(self.id) {
+                Some(f) => format!("Fighting {}, who is fierce. There is no retreat.", s.p(f.captain).name),
+                None => "Fighting. Send them somewhere to retreat.".into(),
+            };
+        }
         match self.order {
             Order::Hold if !self.note.is_empty() => self.note.clone(),
             Order::Hold => "Awaiting your word.".into(),
@@ -1040,20 +1049,26 @@ impl Sim {
         }
     }
 
+    /// Swords down, and back into line.
+    pub(super) fn at_ease(&mut self, id: u32, at: Vec2) {
+        let Some(h) = self.host(id) else { return };
+        for m in h.members.clone().into_iter().chain([h.captain]) {
+            self.pm(m).task.kind = Kind::March;
+        }
+        let h = self.host_mut(id).unwrap();
+        h.state = State::Free;
+        h.path.clear();
+        h.trail.clear();
+        h.trail.push_front(at);
+    }
+
     fn after_fight(&mut self, id: u32, loser: Option<u32>, at: Vec2) {
         let Some(h) = self.host(id) else { return };
         let (realm, cap, mine) = (h.realm, h.captain, h.militia);
         let lost_v = loser.and_then(|l| self.host(l)).and_then(|l| l.militia);
         let cn = self.p(cap).full();
-        for m in self.host(id).unwrap().members.clone().into_iter().chain([cap]) {
-            self.pm(m).task.kind = Kind::March;
-        }
-        let hm = self.host_mut(id).unwrap();
-        hm.state = State::Free;
-        hm.order = Order::Hold;
-        hm.path.clear();
-        hm.trail.clear();
-        hm.trail.push_front(at);
+        self.at_ease(id, at);
+        self.host_mut(id).unwrap().order = Order::Hold;
         if let Some(l) = loser.and_then(|l| self.host(l)) {
             let (lr, lid, ln) = (l.realm, l.id, self.p(l.captain).full());
             let to = &[lr, realm];

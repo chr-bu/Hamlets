@@ -1,6 +1,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")] // no console window beside the game
 mod app;
 mod audio;
+mod falls;
 mod game;
 mod gfx;
 mod isle;

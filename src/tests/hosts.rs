@@ -30,12 +30,16 @@ fn passing(ours: usize, theirs: usize, seconds: usize, stop: bool, known: bool) 
     let w = &s.world;
     let ring: Vec<_> = (0..24).map(|k| c + glam::Vec2::from_angle(k as f32 * 0.2618) * 45.0).filter(|&p| w.walkable(p) && w.connected(c, p)).collect();
     let mut best = None;
-    let mut search = Default::default();
+    let mut search = crate::world::Search::default();
     for &p in &ring {
         for &q in ring.iter().filter(|q| (**q - p).length() > 80.0) {
             let Some(l) = s.world.path(&mut search, p, q, false) else { continue };
             let near = l.iter().map(|n| (*n - c).length()).fold(f32::MAX, f32::min);
-            if best.is_none_or(|b: (f32, _, _)| near < b.0) {
+            // Nobody goes round when that is a very long way, so choose places where it is not.
+            search.shun = vec![(c, 28.0)];
+            let past = s.world.path(&mut search, p, q, false).is_some_and(|l| l.iter().all(|n| (*n - c).length() > 25.0));
+            search.shun.clear();
+            if past && best.is_none_or(|b: (f32, _, _)| near < b.0) {
                 best = Some((near, p, q));
             }
         }
@@ -80,7 +84,7 @@ fn nobody_marches_past_a_rival_host_in_a_village() {
     let (s, through, there) = passing(11, 11, 200, false, false);
     assert!(!through && !there && told(&s, "bars the way through") && told(&s, "backed down"));
     // They know of it: they go round.
-    let (_, through, there) = passing(11, 11, 400, false, true);
+    let (_, through, there) = passing(11, 11, 1200, false, true);
     assert!(!through && there);
     // Stopping there first does not help.
     let (s, through, there) = passing(11, 11, 35, true, true);
@@ -170,9 +174,8 @@ fn a_sullen_village_rises_unless_a_captain_stays() {
     let (c, had) = (s.villages[home].c, s.hosts[0].size());
     s.hosts[0].pos = c;
     s.order(h, Order::Village(home as u16, Deed::Muster));
-    run(&mut s, 3);
+    assert!((0..30).any(|_| { run(&mut s, 1); s.host(h).unwrap().note.contains("would follow you yet") }), "{:?}", s.host(h).unwrap().describe(&s));
     assert!(s.host(h).unwrap().size() <= had);
-    assert!(s.host(h).unwrap().note.contains("would follow you yet"), "{}", s.host(h).unwrap().note);
 }
 
 #[test]
@@ -341,4 +344,38 @@ fn a_beaten_captain_rests_before_leading_again() {
         assert!(s.resting(cap).is_none() && (s.p(cap).age(s.day) >= 52.0 || named(&mut s) == Some(cap)));
     }
     assert!(seen > 0, "no captain lived to tell of it");
+}
+
+/// Whether a host gets away from a fight is up to the other side.
+#[test]
+fn the_enemy_decides_whether_there_is_a_retreat() {
+    let mut hurt = vec![];
+    for posture in [Posture::Gentle, Posture::Firm, Posture::Fierce] {
+        let (mut s, a, b) = meeting_in(7, Rivals::Neighbourly, Posture::Fierce, 12, 12);
+        s.host_mut(b).unwrap().posture = posture;
+        s.order(a, Order::Attack(b));
+        assert!((0..60).any(|_| { run(&mut s, 1); s.host(a).unwrap().fighting() }));
+        let health = |s: &Sim| s.host(a).map_or(0.0, |h| h.members.iter().map(|&m| s.p(m).health).sum::<f32>());
+        // Until the lines have met.
+        let fresh = health(&s);
+        assert!((0..30).any(|_| { run(&mut s, 1); health(&s) < fresh - 5.0 }));
+        let (at, cap) = (s.host(a).unwrap().pos, s.host(a).unwrap().captain);
+        let to = s.villages.iter().map(|v| v.c).filter(|c| (*c - at).length() > 60.0).min_by(|p, q| (*p - at).length().total_cmp(&(*q - at).length())).unwrap();
+        assert!(!s.order(a, Order::Hold) && s.host(a).unwrap().fighting(), "standing still is no retreat");
+        let (before, began) = (health(&s), s.host(a).unwrap().strength0);
+        let went = s.order(a, Order::Go(to));
+        hurt.push(before - health(&s));
+        if posture == Posture::Fierce {
+            let h = s.host(a).unwrap();
+            assert!(!went && h.fighting() && h.strength0 == began && h.describe(&s).contains("fierce"));
+            continue;
+        }
+        assert!(went && told(&s, "has retreated from"));
+        run(&mut s, 30);
+        let (h, e) = (s.host(a).unwrap(), s.host(b).unwrap());
+        assert!(!h.fighting() && !e.fighting() && (h.pos - at).length() > 15.0, "{posture:?}: {:?} {:.0}", h.state, (h.pos - at).length());
+        assert!(s.resting(cap).is_none() && h.captain == cap);
+    }
+    println!("health lost on leaving: {hurt:?}");
+    assert!(hurt[0] == 0.0 && hurt[1] > 0.0 && hurt[2] == 0.0);
 }

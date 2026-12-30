@@ -565,23 +565,49 @@ struct GV { @builtin(position) pos: vec4f, @location(0) p: vec3f, @location(1) n
 }
 
 // ---------------------------------------------------------------- water
+// Water that has gone over an edge. i.f: metres across, metres fallen, 2 + how far down.
+fn falling(i: WV) -> vec4f {
+  let t = g.cam.w; let down = i.f.z - 2.0;
+  // It falls faster and faster, which stretches the streaks.
+  let s = sqrt(i.f.y + 0.05) * 2.6 - t * 2.9;
+  let thick = vn(vec2f(i.f.x * 1.1 + 7.0, s * 0.35)) * 0.55 + vn(vec2f(i.f.x * 3.7, s * 0.9)) * 0.45;
+  let fine = vn(vec2f(i.f.x * 11.0, s * 1.6 + vn(vec2f(i.f.x * 2.0, s)) * 0.7));
+  let wt = clamp(0.24 + down * 0.62 + (thick - 0.5) * 1.3 + (fine - 0.5) * 0.7, 0.0, 1.0);
+  let sh = shade_at(i.p, vec3f(0, 1, 0), i.pos.xy) * cloudshade(i.p);
+  let light = g.sunc.rgb * g.sun.w * sh * 0.75 + g.skyc.rgb * 0.8 + g.horc.rgb * 0.3;
+  var c = mix(vec3f(0.10, 0.36, 0.40), vec3f(0.66, 0.75, 0.79), smoothstep(0.1, 0.95, wt)) * (0.72 + 0.4 * fine) * light;
+  c += lamps(i.p, vec3f(0, 1, 0)) * 0.2 * g.sunc.a;
+  // Whole at the top, in tatters towards the foot.
+  var al = mix(0.9, smoothstep(0.12, 0.5, wt), down * 0.8);
+  al *= smoothstep(0.0, 0.12, 1.02 - down + (thick - 0.5) * 0.12);
+  return vec4f(fogged(c, i.p), clamp(al, 0.0, 0.97));
+}
 struct WV { @builtin(position) pos: vec4f, @location(0) p: vec3f, @location(1) f: vec3f };
 @vertex fn vs_water(@location(0) p: vec3f, @location(1) f: vec3f) -> WV { return WV(g.vp * vec4f(p, 1.0), p, f); }
 @fragment fn fs_water(i: WV) -> @location(0) vec4f {
   let t = g.cam.w;
-  let river = i.f.z;
+  if (i.f.z > 1.75) { return falling(i); }
+  let river = min(i.f.z, 1.0); let white = max(i.f.z - 1.0, 0.0) * 2.0;
   let inmap = all(i.p.xz > vec2f(1.0)) && all(i.p.xz < vec2f(1022.0));
   let bed = select(-16.0, height(i.p.xz), inmap);
   let depth = i.p.y - bed;
   if (depth < 0.0) { discard; }
   let dist = length(i.p - g.cam.xyz);
-  let q = i.p.xz; let fl = i.f.xy * t * 1.4 * river;
-  let a = q * 0.55 - fl * 0.55 + vec2f(t * 0.35, t * 0.12) * (1.0 - river);
-  let b = q * 1.7 - fl * 1.7 - vec2f(t * 0.25, -t * 0.4) * (1.0 - river);
-  let e = 0.3;
-  let c0 = vn(a) + 0.45 * vn(b);
-  let dx = vn(a + vec2f(e, 0)) + 0.45 * vn(b + vec2f(e, 0)) - c0;
-  let dz = vn(a + vec2f(0, e)) + 0.45 * vn(b + vec2f(0, e)) - c0;
+  let q = i.p.xz;
+  // The current carries the pattern along for a few seconds, then lets go of it: otherwise it would be torn apart
+  // wherever the water runs faster in one place than beside it. A second pattern covers for the first.
+  var dd = vec2f(0.0); var froth = 0.0;
+  for (var k = 0; k < select(1, 2, river > 0.5); k++) {
+    let ph = fract(t * 0.25 + f32(k) * 0.5); let wt = select(1.0, 1.0 - abs(2.0 * ph - 1.0), river > 0.5);
+    let fl = i.f.xy * (ph - 0.5) * 4.0 * (1.4 + white) * river - vec2f(f32(k) * 17.3 + floor(t * 0.25 + f32(k) * 0.5) % 64.0 * 5.7, 0.0) * river;
+    let a = q * 0.55 - fl * 0.55 + vec2f(t * 0.35, t * 0.12) * (1.0 - river);
+    let b = q * 1.7 - fl * 1.7 - vec2f(t * 0.25, -t * 0.4) * (1.0 - river);
+    let e = 0.3;
+    let c0 = vn(a) + 0.45 * vn(b);
+    dd += vec2f(vn(a + vec2f(e, 0)) + 0.45 * vn(b + vec2f(e, 0)) - c0, vn(a + vec2f(0, e)) + 0.45 * vn(b + vec2f(0, e)) - c0) * wt;
+    if (white > 0.01) { froth += (vn((q - fl) * 1.5) * 0.6 + vn((q - fl) * 4.1) * 0.4) * wt; }
+  }
+  let dx = dd.x * (1.0 + white); let dz = dd.y * (1.0 + white);
   let calm = 0.55 / (1.0 + dist * 0.006) * (0.6 + g.ambg.a * 0.7);
   let n = normalize(vec3f(-dx * calm, 1.0, -dz * calm));
   let v = normalize(g.cam.xyz - i.p);
@@ -597,7 +623,7 @@ struct WV { @builtin(position) pos: vec4f, @location(0) p: vec3f, @location(1) f
   // Surf: lines of foam rolling towards the shore.
   let wav = sin(depth * 5.0 - t * 1.1 + vn(q * 0.35) * 5.0);
   var foam = smoothstep(0.55, 0.0, depth) * smoothstep(0.1, 0.9, wav + 0.4) * (0.4 + 0.8 * vn(q * 2.2 + t * 0.3)) * (1.0 - river);
-  foam += river * smoothstep(0.62, 0.95, vn(q * 1.4 - i.f.xy * t * 2.2)) * smoothstep(0.03, 0.10, length(i.f.xy) - 0.9) * 0.6;
+  foam += smoothstep(1.0 - white * 0.95, 1.25 - white * 0.75, froth) * smoothstep(0.0, 0.08, white) * 0.9;
   c = mix(c, vec3f(0.85, 0.9, 0.92) * light, clamp(foam, 0.0, 0.85));
   c += lamps(i.p, n) * 0.12 * g.sunc.a;
   c = mix(c, vec3f(0.62, 0.72, 0.8) * light, river * smoothstep(0.6, 0.95, g.skyc.a) * 0.55);
@@ -649,6 +675,24 @@ fn corner(i: u32) -> vec2f { return array<vec2f, 6>(vec2f(-1, -1), vec2f(1, -1),
     p += vec3f((r - 0.5) * 0.9 * (1.0 - f * 0.8), 0.15 + f * 1.8, (r2 - 0.5) * 0.9 * (1.0 - f * 0.8)) * k.z;
     s = (0.42 * (1.0 - f) + 0.06) * k.z;
     c = vec4f(mix(vec3f(3.8, 1.9, 0.5), vec3f(2.2, 0.35, 0.05), f) * k.x, (1.0 - f) * 0.75);
+  } else if (e.w > 6.5) {
+    // Where a waterfall lands: k.x how high it is, k.z half its width, k.w which way it runs. Drops leap up, mist drifts off.
+    let dir = vec2f(cos(k.w), sin(k.w)); let side = vec2f(-dir.y, dir.x); let big = clamp(k.x / 5.0, 0.3, 1.6);
+    let l = g.sunc.rgb * g.sun.w * 0.55 + g.skyc.rgb * 0.75 + g.horc.rgb * 0.4;
+    if (e.w > 7.5) {
+      let f = fract(t * (1.1 + r2 * 0.6) + r); let turn = floor(t * (1.1 + r2 * 0.6) + r);
+      let r3 = h1(vec2f(turn % 97.0, n + k.y)); let r4 = h1(vec2f(n + k.y, turn % 89.0));
+      let o = side * (r3 - 0.5) * 2.0 * k.z + (dir * (r4 * 1.4 - 0.3) + side * (r2 - 0.5)) * f * (0.6 + big);
+      p += vec3f(o.x, (2.4 * f - 2.6 * f * f) * (0.4 + 0.9 * r4) * big, o.y);
+      s = (0.05 + 0.05 * r3) * (1.0 + f);
+      c = vec4f(vec3f(0.88, 0.94, 0.97) * l, (1.0 - f) * 0.7);
+    } else {
+      let f = fract(t * (0.13 + 0.06 * r2) + r);
+      let o = side * (r2 - 0.5) * 1.8 * k.z + dir * (0.2 + f * 2.6 * big) + WD * f * f * 3.0 * g.fog.a;
+      p += vec3f(o.x, 0.25 + f * (0.5 + 1.5 * big) * (0.6 + 0.6 * r), o.y);
+      s = (0.45 + f * 1.3) * (0.5 + 0.7 * big);
+      c = vec4f(vec3f(0.84, 0.89, 0.92) * l, smoothstep(0.0, 0.2, f) * (1.0 - f) * 0.26);
+    }
   } else if (e.w > 4.5) {
     // A splash, or a whale's breath: k.w is how far along it is.
     let f = k.w; let a = r * 6.283 + n; let tall = select(1.0, 4.5, e.w > 5.5);

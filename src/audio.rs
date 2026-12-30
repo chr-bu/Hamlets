@@ -12,6 +12,7 @@ pub struct Mix {
     pub crickets: f32,
     pub sea: f32,
     pub fire: f32,
+    pub falls: f32, // how close to a waterfall
     pub music: f32,
     pub effects: f32,
     pub calls: [f32; 5], // how close to a wolf at night, an owl, a gull, a crow, a duck
@@ -279,7 +280,7 @@ pub struct Synth {
     r: Rng,
     now: Mix,
     t: f64,
-    lp: [f32; 6],
+    lp: [f32; 8],
     plucks: Vec<Pluck>,
     chirps: Vec<Chirp>,
     next_note: f32,
@@ -301,9 +302,10 @@ mod tests {
     /// Every call can be heard, and none of them is loud enough to startle.
     #[test]
     fn animal_calls_are_audible_but_gentle() {
-        for k in 0..5 {
+        for k in 0..6 {
             let mut m = Mix::default();
-            m.calls[k] = 1.0;
+            // And the waterfall.
+            if k < 5 { m.calls[k] = 1.0 } else { m.falls = 1.0 }
             let mut s = Synth::new();
             let mut out = vec![0f32; 2048];
             let mut top = 0f32;
@@ -318,7 +320,7 @@ mod tests {
 
 impl Synth {
     pub fn new() -> Synth {
-        Synth { r: Rng::new(77), now: Mix::default(), t: 0.0, lp: [0.0; 6], plucks: vec![], chirps: vec![], next_note: 2.0, step: 4, phrase: 0, bell: 0, thuds: 0, thud: 9.0, near: 0.0, ring: 9.0, echo: vec![[0.0; 2]; 26000], ei: 0 }
+        Synth { r: Rng::new(77), now: Mix::default(), t: 0.0, lp: [0.0; 8], plucks: vec![], chirps: vec![], next_note: 2.0, step: 4, phrase: 0, bell: 0, thuds: 0, thud: 9.0, near: 0.0, ring: 9.0, echo: vec![[0.0; 2]; 26000], ei: 0 }
     }
     fn pluck(&mut self, f: f32, amp: f32) {
         let n = (RATE / f) as usize;
@@ -337,7 +339,7 @@ impl Synth {
         let block = out.len() as f32 / 2.0 * dt;
         let ease = 0.05;
         let n = &mut self.now;
-        for (a, b) in [(&mut n.wind, m.wind), (&mut n.rain, m.rain), (&mut n.birds, m.birds), (&mut n.crickets, m.crickets), (&mut n.sea, m.sea), (&mut n.fire, m.fire), (&mut n.music, m.music), (&mut n.effects, m.effects)] {
+        for (a, b) in [(&mut n.wind, m.wind), (&mut n.rain, m.rain), (&mut n.birds, m.birds), (&mut n.crickets, m.crickets), (&mut n.sea, m.sea), (&mut n.fire, m.fire), (&mut n.falls, m.falls), (&mut n.music, m.music), (&mut n.effects, m.effects)] {
             *a += (b - *a) * ease;
         }
         // Slow wandering tune on a five-note scale, darker in winter.
@@ -436,6 +438,12 @@ impl Synth {
             let s = self.lp[2] * self.now.sea * (0.06 + 0.20 * surf);
             l += s;
             r += s * 0.8;
+            // A waterfall never pauses: a low rumble under a soft hiss.
+            self.lp[6] += (n - self.lp[6]) * 0.05;
+            self.lp[7] += (n2 - self.lp[7]) * 0.28;
+            let fall = (self.lp[6] * 0.5 + self.lp[7] * 0.16) * self.now.falls * 0.3;
+            l += fall;
+            r += fall * 0.92 + self.lp[1] * self.now.falls * 0.1;
             self.lp[3] += (n2 - self.lp[3]) * 0.45;
             let rain = (n - self.lp[3]) * self.now.rain * 0.045;
             l += rain;
