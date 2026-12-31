@@ -5,6 +5,10 @@ What has changed in each release of Hamlets, newest first. The downloads are on 
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.1.15 (2026-12-31)
+
 ### Added
 - Renowned soldiers join their captain's retinue. They come along when that captain is called up again, and up to five of them sail with each captain to a new island, with their families. The retinue page lists them.
 - Soldiers bring what their village makes, and keep it for life. The village's page tells what that is, and you can see it beside the smithy and on the soldiers:
