@@ -22,7 +22,7 @@ fn a_fierce_captain_puts_the_smith_to_swords_and_the_host_takes_them_up() {
     for e in s.news(PLAYER).filter(|e| e.text.contains("from the smithy")) {
         println!("{}", e.text);
     }
-    assert!(told(&s, "took 1 sword from the smithy") && told(&s, "armed now"));
+    assert!(told(&s, "took 1 sword from the smithy") && told(&s, "a bow or a sword now"));
     // They go back on the rack when everybody goes home.
     let n = s.armed(host, Make::Swords) + s.town(v).has(Make::Swords) as usize;
     s.disband(h);

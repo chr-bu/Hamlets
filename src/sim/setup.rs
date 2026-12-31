@@ -64,6 +64,7 @@ impl Sim {
         for v in 0..s.villages.len() {
             s.populate(v);
         }
+        s.stock_tools();
         s.release_wild();
         s.claim_starts(crew);
         s.seasoned_lords();

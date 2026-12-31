@@ -31,6 +31,14 @@ fn coat(s: &Sim, id: u32) -> M {
     }
 }
 
+fn from_the_shed(s: &Sim, id: u32) -> M {
+    match s.makeshift(id) {
+        Makeshift::Fork => M::Fork,
+        Makeshift::Axe => M::WarAxe,
+        Makeshift::Spear => M::Spear,
+    }
+}
+
 /// Everybody who is out of doors.
 pub(super) fn people(pic: &mut View, d: &mut Decor, crew: &[(u32, Vec2)]) {
     let (s, x, eye, t, dt, day, hour) = (pic.s, pic.x, pic.eye, pic.t, pic.dt, pic.s.day, pic.s.hour());
@@ -140,9 +148,8 @@ pub(super) fn people(pic: &mut View, d: &mut Decor, crew: &[(u32, Vec2)]) {
                 match s.gear(id) {
                     _ if ram.is_some() => {}
                     Some(Make::Bows) => add(M::Bow, realm),
-                    g => {
-                        add(if g == Some(Make::Swords) { M::Sword } else { M::Spear }, realm);
-                    }
+                    Some(_) => add(M::Sword, realm),
+                    None => add(from_the_shed(s, id), realm),
                 }
             }
             if s.shielded_by_hand(id) && ram.is_none() {
@@ -163,7 +170,7 @@ pub(super) fn people(pic: &mut View, d: &mut Decor, crew: &[(u32, Vec2)]) {
             Kind::Sow | Kind::Tend | Kind::Harvest => add(M::Hoe, under),
             Kind::Dig => add(M::Pick, under),
             Kind::Guard => add(if s.town(p.village as usize).has(Make::Bows) > 0 { M::Bow } else { M::Spear }, under),
-            Kind::Ready => add(if id % 3 == 0 { M::Axe } else { M::Spear }, under),
+            Kind::Ready => add(from_the_shed(s, id), under),
             Kind::Chop | Kind::Fell | Kind::Split => add(M::Axe, under),
             Kind::Fish | Kind::Angle => add(M::Rod, under),
             Kind::Herd => add(M::Crook, under),

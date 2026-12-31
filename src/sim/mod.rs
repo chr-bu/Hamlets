@@ -266,7 +266,7 @@ pub enum Rivals { None, Neighbourly, Contested, War }
 
 pub use captain::Knack;
 pub use command::{Answer, Command};
-pub use craft::{Craft, Make, Missile, Part, Wall};
+pub use craft::{Craft, Make, Makeshift, Missile, Part, Wall};
 pub use band::{Band, FOLLOW};
 pub use fate::Fate;
 pub use hosts::{Deed, Host, Order, Posture, Toil};

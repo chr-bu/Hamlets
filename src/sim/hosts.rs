@@ -629,11 +629,11 @@ impl Sim {
                     }
                     Deed::Smithy if own => {
                         let m = Make::suited(posture);
-                        self.craft.towns[v].order = Some(m);
-                        let s = m.spec();
-                        let n = match self.forge_wants(v) {
-                            Some(w) => format!("The smith in {vn} would make {}, but is short of {w}.", s.many),
-                            None => format!("The smith in {vn} is making {}.", s.many),
+                        self.craft.towns[v].order = m;
+                        let n = match (m.map(|m| m.spec().many), self.forge_wants(v)) {
+                            (None, _) => format!("The smith in {vn} makes tools, and no more weapons."),
+                            (Some(s), Some(w)) => format!("The smith in {vn} would make {s}, but is short of {w}."),
+                            (Some(s), None) => format!("The smith in {vn} is making {s}."),
                         };
                         self.note(id, n);
                     }
@@ -989,7 +989,8 @@ impl Sim {
             self.enlist(h, p);
         }
         for p in self.host(h).unwrap().members.clone() {
-            let m = self.take_weapon(v, self.hand_for(p).map(|w| w.0));
+            let bows = self.bow_room(self.host(h).unwrap());
+            let m = self.take_weapon(v, self.hand_for(p).map(|w| w.0), bows);
             self.set_gear(p, m);
         }
         let hm = self.host_mut(h).unwrap();

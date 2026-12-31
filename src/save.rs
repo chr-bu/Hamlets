@@ -121,6 +121,11 @@ pub fn decode(b: &[u8]) -> Result<Sim, String> {
     if s.shops.carpenters.is_empty() {
         s.open_shops();
     }
+    // Up to 0.1.15 ploughs were made to order, and there were no other tools.
+    if s.craft.towns.iter().all(|t| t.stock.len() < Make::ALL.len()) {
+        s.stock_tools();
+        s.craft.towns.iter_mut().for_each(|t| t.order = t.order.filter(|m| m.weapon()));
+    }
     if s.world.make_falls() {
         s.settle_fish();
     }

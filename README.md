@@ -104,7 +104,11 @@ Villages known for pottery keep theirs at home: once walled, they throw fire pot
 
 ## Smithies and walls
 
-Send a captain to one of your own villages and choose *Put the smithy to work*. A gentle captain gets ploughs (richer harvests), a firm one bows, a fierce one swords. Swords need iron, which comes from villages with a mine and travels with the traders. A host resting in its own village takes what is on the rack, and the Chronicle tells what was taken and how many are armed.
+The smith keeps the village in ploughs and tools without being asked. Fields give more with a plough for each, and with good tools people fell, fish, dig and build faster. They wear out in about a year.
+
+Weapons are made only when you ask. Send a firm captain to one of your own villages to have bows made, or a fierce one for swords. Swords need iron, which comes from villages with a mine and travels with the traders. It costs the village dearly: while weapons are made one in four of those who work the fields, the woods and the boats has to help, there are no household wares, and worn-out tools are not replaced. It stops when the rack is full, when you choose *Stop* on the village's page, or when a gentle captain says so.
+
+A host resting in its own village takes what is on the rack, and the Chronicle tells what was taken and how many are armed. No more than half of a host carry bows. Those without a bow or a sword bring a pitchfork, an axe or a spear from home.
 
 *Build a wall*, on the card of one of your villages, has its people fell trees and raise a palisade with gates. Once it is finished they always keep watch, and no host of another lord gets in without breaking down the gates under fire. Only a sullen village opens them, to a gentle captain or to a host that is clearly stronger. The village rings its bell when such a host is on its way, and everybody comes in from the fields. A host that loses half its people before the gate gives up. No host of another lord is let through on the way to somewhere else: it has to go round.
 
@@ -139,7 +143,7 @@ Send a captain to one of your own villages and choose *Put the smithy to work*. 
 - `src/sim/news.rs`: what there is to tell, and who has heard of it
 - `src/sim/voyage.rs`: the retinue, sailing on to a new island, peace and the roll of honour
 - `src/sim/shops.rs`: what soldiers bring from their village. A new kind is a row in `Shop::spec`
-- `src/sim/craft.rs`: ploughs, bows and swords, iron mines, missiles, walls and sieges. A new weapon is a row in `Make::spec`, a new missile a row in `Missile::spec`
+- `src/sim/craft.rs`: tools, bows and swords, iron mines, missiles, walls and sieges. A new weapon is a row in `Make::spec`, a new missile a row in `Missile::spec`
 - `src/gfx/`: models, shaders and the renderer. `src/gfx/scene/` finds what is in the picture: light, land, animals, people
 - `src/ui.rs`, `src/app.rs`, `src/game.rs`, `src/audio.rs`: interface, window, play, sound
 - `src/save.rs`: how a land is written down, and how older ones are read

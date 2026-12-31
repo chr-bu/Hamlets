@@ -254,6 +254,7 @@ impl Sim {
         self.market_day(v);
         self.loyalty_day(v);
         self.lord_plans(v);
+        self.wear_out(v);
         let winter = self.season() == Season::Winter;
         let vil = &mut self.villages[v];
         let n = vil.folk.len() as f32;

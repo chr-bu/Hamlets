@@ -378,7 +378,7 @@ pub fn simulate(seed: u32, years: f32) {
         println!("soldiers of {r}: in the field {:?}, at home {:?} (green, practised, seasoned, renowned)", grades(field), grades(home));
     }
     let told = |w: &str| s.events.iter().filter(|e| e.text.contains(w)).count();
-    let (mut iron, mut made) = (0.0, [0usize; 3]);
+    let (mut iron, mut made) = (0.0, [0usize; sim::Make::ALL.len()]);
     for (v, t) in s.craft.towns.iter().enumerate() {
         iron += t.iron;
         sim::Make::ALL.iter().for_each(|&m| made[m as usize] += t.has(m) as usize);
@@ -386,7 +386,7 @@ pub fn simulate(seed: u32, years: f32) {
             println!("{} (realm {}) with walls {:.0} %, poles {:.0}", s.villages[v].name, s.villages[v].realm, t.wall.as_ref().map_or(0.0, |w| w.share()) * 100.0, t.poles);
         }
     }
-    println!("mines {}, iron {iron:.0}, in stock {made:?} (ploughs, bows, swords), carried {}", s.craft.towns.iter().filter(|t| t.mine.is_some()).count(), s.hosts.iter().map(|h| format!("{}:{}/{}", h.realm, sim::Make::ALL.iter().map(|&m| s.armed(h, m)).sum::<usize>(), h.size())).collect::<Vec<_>>().join(" "));
+    println!("mines {}, iron {iron:.0}, in stock {made:?} (ploughs, bows, swords, tools), carried {}", s.craft.towns.iter().filter(|t| t.mine.is_some()).count(), s.hosts.iter().map(|h| format!("{}:{}/{}", h.realm, sim::Make::ALL.iter().map(|&m| s.armed(h, m)).sum::<usize>(), h.size())).collect::<Vec<_>>().join(" "));
     println!("turned away {}, sieges {}, gates broken {}", s.events.iter().filter(|e| e.text.contains("turned away")).count(), s.events.iter().filter(|e| e.text.contains("beating on")).count(), s.events.iter().filter(|e| e.text.contains("given way")).count());
     println!("stand-offs {}, backed down {}, attacks {}, driven off {}, laid down {}", told("drawn up their hosts"), told("backed down"), told("lost patience"), told("drove off"), told("laid down the banner"));
     println!("{}", fates.iter().map(|(k, n)| format!("{n} x {k}")).collect::<Vec<_>>().join("  "));
@@ -444,9 +444,8 @@ fn stand_in(s: &mut sim::Sim) {
     let me = s.first();
     let ours: Vec<usize> = (0..s.villages.len()).filter(|&v| s.villages[v].realm == me).collect();
     for &v in &ours {
-        if s.craft.towns[v].order.is_none() && s.craft.towns[v].weapons() < 8 {
-            s.craft.towns[v].order = Some(if s.craft.towns[v].iron > 4.0 { Make::Swords } else { Make::Bows });
-        }
+        let t = &mut s.craft.towns[v];
+        t.order = if t.iron > 4.0 && t.has(Make::Swords) < 6 { Some(Make::Swords) } else if t.has(Make::Bows) < 4 { Some(Make::Bows) } else { None };
     }
     if s.captains(me) < s.captain_limit(me) {
         if let Some(&v) = ours.iter().filter(|&&v| s.loyal(v)).max_by_key(|&&v| s.villages[v].folk.len()) {

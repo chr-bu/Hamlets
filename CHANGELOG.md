@@ -5,7 +5,14 @@ What has changed in each release of Hamlets, newest first. The downloads are on 
 
 ## Unreleased
 
-Nothing yet.
+### Added
+- Villages make their own ploughs and tools as they need them, without being told. Ploughs give richer harvests, and with good tools people fell, fish, dig and build faster. They wear out in about a year. Click a smithy to see how many there are.
+- Followers without a bow or a sword bring what they have at home: farmers and shepherds a pitchfork, woodcutters and craftsmen an axe, others a spear.
+
+### Changed
+- No more than half of a host can carry bows. If there are more, the poorest archers hand theirs in the next time the host rests in a village of its own. The same goes for people who take up arms to defend their home.
+- Making weapons now costs a village dearly. As long as the smith is at it, one in four of those who work the fields, the woods and the boats has to help, no household wares are made, and worn-out tools are not replaced. When the rack is full they go back to other work.
+- A firm captain can have bows made and a fierce one swords. A gentle one can put an end to it. The other lords have to pay for their weapons in the same way.
 
 ## 0.1.15 (2026-12-31)
 

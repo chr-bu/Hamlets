@@ -591,8 +591,8 @@ fn person(ui: &mut egui::Ui, g: &mut Game, id: Pid, next: &mut Option<Sel>) {
     ui.label(RichText::new(format!("{t} and {}", p.traits[1].word())).color(DIM));
     ui.add_space(4.0);
     ui.label(if hidden { "Nobody of yours is near enough to know what they are doing.".into() } else { s.doing(g.me, id) });
-    if let Some(m) = s.gear(id).filter(|_| p.dead.is_none() && !s.out_of_sight(g.me, id)) {
-        ui.label(format!("Carries a {}.", m.spec().one));
+    if p.host.is_some() && p.dead.is_none() && (!p.captain || s.gear(id).is_some()) && !s.out_of_sight(g.me, id) {
+        ui.label(format!("Carries {}.", s.wields(id)));
     }
     if let Some(w) = s.wears(id).filter(|_| p.dead.is_none() && p.host.is_some() && !s.out_of_sight(g.me, id)) {
         ui.label(format!("Has {w}."));
@@ -714,7 +714,7 @@ fn household(ui: &mut egui::Ui, s: &Sim, v: usize, next: &mut Option<Sel>) {
     let days = vil.food / (n as f32 * 0.9 + 0.1);
     ui.label(format!("Food {:.0} (lasts {days:.0} days)   Timber {:.0}   Wares {:.0}", vil.food, vil.wood, vil.wares));
     let t = s.town(v);
-    let made: Vec<String> = Make::ALL.iter().filter(|&&m| t.has(m) > 0).map(|&m| count(t.has(m) as usize, m)).collect();
+    let made: Vec<String> = Make::ALL.iter().filter(|&&m| m.weapon() && t.has(m) > 0).map(|&m| count(t.has(m) as usize, m)).collect();
     if t.iron >= 1.0 || t.mine.is_some() || !made.is_empty() {
         let mine = if t.mine.is_some() { " (from its own mine)" } else { "" };
         ui.label(format!("Iron {:.0}{mine}{}{}", t.iron, if made.is_empty() { "" } else { "   At the smithy: " }, made.join(", ")));
@@ -780,9 +780,13 @@ fn village(ui: &mut egui::Ui, g: &mut Game, v: usize, next: &mut Option<Sel>) {
     if vil.realm == g.me {
         if let Some(m) = t.order {
             ui.horizontal(|ui| {
-                let wants = s.forge_wants(v).map_or(String::new(), |w| format!(", when there is {w}"));
-                ui.label(format!("The smith makes {}{wants}.", m.spec().many));
-                stop = ui.small_button("Stop").on_hover_text("Back to tools and household wares.").clicked();
+                let wants = match s.forge_wants(v) {
+                    Some(w) => format!(", when there is {w}"),
+                    None if !s.arming(v) => ". The rack is full".into(),
+                    None => String::new(),
+                };
+                ui.label(format!("The smith makes {}{wants}.", m.spec().many)).on_hover_text(ARMING);
+                stop = ui.small_button("Stop").on_hover_text("Back to ploughs, tools and household wares.").clicked();
             });
         }
         let (text, tip) = if t.guard {
@@ -884,6 +888,9 @@ fn village(ui: &mut egui::Ui, g: &mut Game, v: usize, next: &mut Option<Sel>) {
     }
 }
 
+/// What it costs a village to make weapons.
+const ARMING: &str = "While weapons are made one in four of those who work the fields, the woods and the boats has to help, no household wares are made, and tools that wear out are not replaced.";
+
 /// "1 sword", "4 swords"
 fn count(n: usize, m: Make) -> String {
     format!("{n} {}", if n == 1 { m.spec().one } else { m.spec().many })
@@ -913,15 +920,21 @@ fn house(ui: &mut egui::Ui, g: &mut Game, b: u32, next: &mut Option<Sel>) {
         BKind::Smithy => {
             let t = s.town(h.village as usize);
             ui.label(format!("{:.0} timber, {:.0} iron and {:.0} wares.", vil.wood, t.iron, vil.wares));
-            ui.label(match t.order {
-                Some(m) => match s.forge_wants(h.village as usize) {
-                    Some(w) => format!("Would be making {}, but there is no {w}.", m.spec().many),
-                    None => format!("Making {}.", m.spec().many),
-                },
-                None => "Making tools and household wares. A captain can ask for something else.".into(),
-            });
-            for m in Make::ALL.into_iter().filter(|&m| t.has(m) > 0) {
-                ui.label(format!("{} ready.", count(t.has(m) as usize, m)));
+            let v = h.village as usize;
+            if let (Some(m), Some(w)) = (t.order, s.forge_wants(v)) {
+                ui.label(format!("Would be making {}, but there is no {w}.", m.spec().many));
+            }
+            match s.making(v) {
+                Some(m) if m.weapon() => ui.label(format!("Making {}.", m.spec().many)).on_hover_text(ARMING),
+                Some(m) => ui.label(format!("Making {}, as the village needs them. A captain can ask for weapons.", m.spec().many)),
+                None => ui.label("Making household wares, since there are tools enough. A captain can ask for weapons."),
+            };
+            for m in Make::ALL.into_iter() {
+                if m.weapon() && t.has(m) > 0 {
+                    ui.label(format!("{} ready.", count(t.has(m) as usize, m)));
+                } else if !m.weapon() {
+                    ui.label(format!("{} of the {} it needs.", count(t.has(m) as usize, m), s.needed(v, m))).on_hover_text(if m == Make::Ploughs { "Fields give more with a plough for each. They wear out, and the smith makes new ones." } else { "With good tools people fell, fish, dig and build faster. They wear out, and the smith makes new ones." });
+                }
             }
         }
         BKind::Mine => {
@@ -1128,7 +1141,7 @@ fn host(ui: &mut egui::Ui, g: &mut Game, h: u32, next: &mut Option<Sel>) {
                     *next = Some(Sel::Person(p));
                 }
                 let role = if q.captain { "captain".into() } else { format!("{}, {}", g.sim.grade(p), q.job.title()) };
-                let has: Vec<String> = g.sim.gear(p).map(|m| format!("a {}", m.spec().one)).into_iter().chain(g.sim.wears(p)).collect();
+                let has: Vec<String> = Some(g.sim.wields(p).to_string()).filter(|_| !q.captain || g.sim.gear(p).is_some()).into_iter().chain(g.sim.wears(p)).collect();
                 let with = if has.is_empty() { String::new() } else { format!(", with {}", has.join(", ")) };
                 ui.label(RichText::new(format!("{role} from {}{with}", g.sim.villages[q.village as usize].name)).small().color(DIM));
             });
@@ -1236,7 +1249,8 @@ fn ask(ctx: &egui::Context, g: &mut Game) {
     // Walls and gates are no help against those who are past them.
     let bare = g.sim.defence(v) + g.sim.defence(v).min(g.sim.town(v).weapons() as f32) * 0.4;
     let storm = if inside { bare.ceil() } else if shut { g.sim.storm(v).ceil() } else { guard };
-    let (smith, short) = (Make::suited(posture).spec(), g.sim.town(v).iron < Make::suited(posture).spec().iron);
+    let smith = Make::suited(posture);
+    let short = smith.is_some_and(|m| g.sim.town(v).iron < m.spec().iron);
     let foes: Vec<(u32, String, String)> = g.sim.strangers(v, g.me).iter().filter(|f| g.sim.sees_host(g.me, f)).map(|f| (f.id, g.sim.p(f.captain).name.clone(), arms(&g.sim, f))).collect();
     let ours = arms(&g.sim, h);
     let mut attack = None;
@@ -1269,11 +1283,11 @@ fn ask(ctx: &egui::Context, g: &mut Game) {
             b(ui, "Give food", Deed::Gift, "A gift goes a long way towards winning hearts.".into());
             b(ui, "Just visit", Deed::Visit, "Walk there and rest by the fire.".into());
             if own {
-                b(ui, "Put the smithy to work", Deed::Smithy, format!("A {} captain asks for {}{}{}", ["gentle", "firm", "fierce"][posture as usize], smith.many, match Make::suited(posture) {
-                    Make::Ploughs => ": richer harvests here.",
-                    Make::Bows => ": your people shoot before the lines meet.",
-                    Make::Swords => ": your people strike harder.",
-                }, if short { " There is no iron here yet; traders bring it from villages with a mine." } else { "" }));
+                match smith {
+                    Some(m) => b(ui, &format!("Have {} made", m.spec().many), Deed::Smithy, format!("A {} captain asks the smith for {}{}{} {ARMING}", if m == Make::Bows { "firm" } else { "fierce" }, m.spec().many, if m == Make::Bows { ": your people shoot before the lines meet. No more than half a host carries bows." } else { ": your people strike harder." }, if short { " There is no iron here yet; traders bring it from villages with a mine." } else { "" })),
+                    None if g.sim.town(v).order.is_some() => b(ui, "No more weapons", Deed::Smithy, "The smith goes back to ploughs, tools and household wares. A firm captain would ask for bows, a fierce one for swords.".into()),
+                    None => {}
+                }
                 b(ui, "Send everyone home", Deed::Settle, "The host breaks up and its people go back to their families.".into());
             }
             for (f, n, k) in &foes {

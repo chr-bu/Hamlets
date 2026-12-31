@@ -272,10 +272,9 @@ impl Sim {
     // ------------------------------------------------- getting a host into shape
     fn fit(&self, h: u32, want: usize) -> bool {
         let h = self.host(h).unwrap();
-        let armed = Make::ALL.iter().filter(|m| m.weapon()).map(|&m| self.armed(h, m)).sum::<usize>();
         // Weapons are worth waiting for when they are there to be handed out.
-        let rack = self.villages.iter().position(|v| v.realm == h.realm && h.at(v.c)).map_or(0, |v| self.town(v).weapons());
-        h.size() * 5 >= want * 4 && h.food >= h.size() as f32 * 1.6 && (rack == 0 || armed >= h.size())
+        let handed = self.villages.iter().position(|v| v.realm == h.realm && h.at(v.c)).is_none_or(|v| self.to_arm(h, v).is_none());
+        h.size() * 5 >= want * 4 && h.food >= h.size() as f32 * 1.6 && handed
     }
 
     /// Returns whether there is anything to be done for it.

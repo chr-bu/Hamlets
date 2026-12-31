@@ -418,23 +418,25 @@ impl Sim {
             }
             Kind::Haul => {
                 let it = std::mem::replace(&mut self.pm(id).carry, Item::None);
-                let richer = self.harvest(v);
+                let (richer, handy) = (self.harvest(v), self.handy(v));
                 let vil = &mut self.villages[v];
                 match it {
                     Item::Sheaf => vil.food += 5.5 * gain * richer,
-                    Item::Ore => self.craft.towns[v].iron = (self.craft.towns[v].iron + 1.5 * gain).min(120.0),
-                    Item::Poles => self.craft.towns[v].poles += 4.0 * gain,
-                    Item::FishBasket => vil.food += 4.0 * gain,
+                    Item::Ore => self.craft.towns[v].iron = (self.craft.towns[v].iron + 1.5 * gain * handy).min(120.0),
+                    Item::Poles => self.craft.towns[v].poles += 4.0 * gain * handy,
+                    Item::FishBasket => vil.food += 4.0 * gain * handy,
                     Item::Game => vil.food += 13.0,
                     Item::Boar => vil.food += 15.0,
                     Item::SmallGame => vil.food += 5.0,
                     Item::Pelt => vil.wares += 5.0,
-                    Item::Log => vil.wood += 4.0 * gain,
+                    Item::Log => vil.wood += 4.0 * gain * handy,
                     _ => {}
                 }
                 let p = self.pm(id);
                 p.skill = (p.skill + 0.002).min(1.0);
             }
+            // Somebody who carries charcoal and works the bellows makes nothing themselves.
+            Kind::Smith if r == 1 => {}
             Kind::Smith => {
                 let busy = self.forge(id, v, gain);
                 let vil = &mut self.villages[v];
@@ -462,7 +464,7 @@ impl Sim {
                 }
             }
             Kind::Build => {
-                let gain = gain * self.oversight(v);
+                let gain = gain * self.oversight(v) * self.handy(v);
                 let b = &mut self.buildings[r as usize];
                 let b_kind = b.kind;
                 if b.built < 1.0 {
@@ -682,6 +684,11 @@ impl Sim {
             if spare && self.wall_work(id, v) {
                 return;
             }
+        }
+        if self.lends_a_hand(id, v) {
+            let to = door(self, BKind::Smithy);
+            let to = self.around(to, 0.5, 3.0);
+            return self.go(id, Kind::Smith, to, 18.0, 1);
         }
         match self.p(id).job {
             Job::Farmer => {
@@ -1015,7 +1022,9 @@ impl Sim {
                 let a = self.wild.get(r).map_or("wildlife", |a| a.sp.spec().many);
                 if going { format!("Going to look at the {a}.") } else { format!("Watching the {a}.") }
             }
-            (Kind::Smith, _) => match self.town(p.village as usize).order.filter(|_| self.forge_wants(p.village as usize).is_none()) {
+            (Kind::Smith, true) if r == 1 => "Off to help the smith.".into(),
+            (Kind::Smith, _) if r == 1 => "Working the bellows, while the smith makes weapons.".into(),
+            (Kind::Smith, _) => match self.making(p.village as usize) {
                 Some(m) => format!("Making {} at the smithy.", m.spec().many),
                 None => "Working at the anvil.".into(),
             },

@@ -63,7 +63,7 @@ models!(
     OakTiny, BirchTiny, Bush,
     Hind, Boar, Fox, Wolf, Bear, Hare, Hen, Duck, Heron, Eagle, Gull, Fish, Seal, Dolphin, Whale, Arrow,
     Sword, Pick, Plough, Rack, RackBow, RackSword, Mine, Poles, Wall, Pier, Tower, Gate, Leaf, Monument, Statue, Ram, Block, Mail, Helm,
-    Jerkin, Padded, FirePot, WareLeather, WareMail, WarePadded, WareShield, WareSalve, WarePots
+    Fork, WarAxe, Jerkin, Padded, FirePot, WareLeather, WareMail, WarePadded, WareShield, WareSalve, WarePots
 );
 
 #[derive(Default)]
@@ -729,6 +729,26 @@ pub fn build(m: M) -> B {
         M::Spear => {
             b.on(ARM_R, OWN).tube(vec3(-0.24, 0.0, 0.05), vec3(-0.24, 1.6, 0.05), 0.017, 0.015, 5, WOOD, WOOD);
             b.tube(vec3(-0.24, 1.58, 0.05), vec3(-0.24, 1.8, 0.05), 0.036, 0.0, 4, IRON, WHITE);
+        }
+        M::Fork => {
+            b.on(ARM_R, OWN).tube(vec3(-0.24, 0.0, 0.05), vec3(-0.24, 1.35, 0.05), 0.017, 0.015, 5, WOOD, WOOD);
+            b.bx(vec3(-0.24, 1.36, 0.05), vec3(0.085, 0.013, 0.013), IRON);
+            for x in [-0.08f32, 0.0, 0.08] {
+                b.tube(vec3(-0.24 + x, 1.36, 0.05), vec3(-0.24 + x * 0.9, 1.66, 0.075), 0.013, 0.004, 4, IRON, WHITE);
+            }
+        }
+        M::WarAxe => {
+            b.on(ARM_R, OWN).tube(vec3(-0.24, 0.1, 0.05), vec3(-0.24, 1.3, 0.05), 0.02, 0.018, 5, WOOD, WOOD);
+            b.bx(vec3(-0.24, 1.2, 0.06), vec3(0.024, 0.05, 0.05), IRON);
+            let q = |x: f32| [vec3(x, 1.24, 0.09), vec3(x, 1.16, 0.09), vec3(x, 1.06, 0.27), vec3(x, 1.18, 0.31), vec3(x, 1.32, 0.27)];
+            let (l, mut r) = (q(-0.252), q(-0.228));
+            b.poly(&l, [176, 182, 190]);
+            r.reverse();
+            b.poly(&r, [176, 182, 190]);
+            for k in 0..5 {
+                let n = (k + 1) % 5;
+                b.poly(&[q(-0.228)[k], q(-0.228)[n], l[n], l[k]], WHITE);
+            }
         }
         M::Bow => {
             for s in [-1.0f32, 1.0] {

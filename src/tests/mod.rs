@@ -9,6 +9,7 @@ mod land;
 mod rivals;
 mod saves;
 mod shops;
+mod smiths;
 mod spies;
 mod voyages;
 mod walls;

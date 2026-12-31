@@ -135,7 +135,7 @@ impl Sim {
             Good::Food => (n * 7.0, n * if matches!(self.season(), Season::Autumn | Season::Winter) { 6.0 } else { 4.5 }),
             Good::Timber => (100.0, 45.0),
             Good::Wares => (45.0, 18.0),
-            Good::Iron => (if self.town(v).order.is_some() { 30.0 } else { 16.0 }, 6.0),
+            Good::Iron => (if self.town(v).order == Some(Make::Swords) { 30.0 } else { 16.0 }, 6.0),
             _ => (2.0 + n * 0.05, 1.0),
         }
     }

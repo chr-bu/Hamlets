@@ -3,7 +3,11 @@ use super::*;
 
 /// What a smithy can be put to work on. New ones go last, so that older saves still load.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
-pub enum Make { Ploughs, Bows, Swords }
+pub enum Make { Ploughs, Bows, Swords, Tools }
+
+/// What people take along from the shed.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Makeshift { Fork, Axe, Spear }
 
 pub struct MakeSpec {
     pub one: &'static str,
@@ -17,10 +21,11 @@ pub struct MakeSpec {
 }
 
 impl Make {
-    pub const ALL: [Make; 3] = [Make::Ploughs, Make::Bows, Make::Swords];
+    pub const ALL: [Make; 4] = [Make::Ploughs, Make::Bows, Make::Swords, Make::Tools];
     pub fn spec(self) -> MakeSpec {
         match self {
-            Make::Ploughs => MakeSpec { one: "plough", many: "ploughs", wood: 5.0, iron: 0.0, work: 4.0, might: 0.0, harm: 1.0, shot: None },
+            Make::Ploughs => MakeSpec { one: "plough", many: "ploughs", wood: 3.0, iron: 0.0, work: 3.0, might: 0.0, harm: 1.0, shot: None },
+            Make::Tools => MakeSpec { one: "set of tools", many: "sets of tools", wood: 2.0, iron: 0.0, work: 2.5, might: 0.0, harm: 1.0, shot: None },
             Make::Bows => MakeSpec { one: "bow", many: "bows", wood: 2.0, iron: 0.0, work: 2.5, might: 1.35, harm: 0.8, shot: Some(Missile::Arrow) },
             Make::Swords => MakeSpec { one: "sword", many: "swords", wood: 1.0, iron: 2.0, work: 3.0, might: 1.5, harm: 1.45, shot: None },
         }
@@ -28,12 +33,12 @@ impl Make {
     pub fn weapon(self) -> bool {
         self.spec().might > 0.0
     }
-    /// The captain's temper decides what the smith makes.
-    pub fn suited(p: Posture) -> Make {
+    /// The captain's temper decides which weapons the smith makes. A gentle one wants none.
+    pub fn suited(p: Posture) -> Option<Make> {
         match p {
-            Posture::Gentle => Make::Ploughs,
-            Posture::Firm => Make::Bows,
-            Posture::Fierce => Make::Swords,
+            Posture::Gentle => None,
+            Posture::Firm => Some(Make::Bows),
+            Posture::Fierce => Some(Make::Swords),
         }
     }
 }
@@ -202,6 +207,10 @@ pub struct Craft {
 }
 
 const RACK: u16 = 12;
+/// One in so many helps the smith while weapons are made.
+const HELPERS: Pid = 4;
+/// How many days a tool lasts, on average.
+const LASTS: f32 = 8.0;
 
 /// "1 sword", "3 bows and 2 swords"
 pub(super) fn listed(gear: &[Make]) -> String {
@@ -279,16 +288,57 @@ impl Sim {
         best
     }
 
-    /// One turn at the anvil. Returns whether the smith had an order to work on.
+    /// How many of something a village has use for.
+    pub fn needed(&self, v: usize, m: Make) -> u16 {
+        match m {
+            Make::Ploughs => self.villages[v].fields.len() as u16,
+            Make::Tools => (self.villages[v].folk.len() as u16).div_ceil(12),
+            _ => RACK,
+        }
+    }
+    fn supplied(&self, v: usize, m: Make) -> f32 {
+        (self.town(v).has(m) as f32 / self.needed(v, m).max(1) as f32).min(1.0)
+    }
+    /// What the smith works on now: the weapons that were asked for, as long as there is room and what it takes,
+    /// and otherwise whatever tool the village is shortest of. Nothing if it has all it needs.
+    pub fn making(&self, v: usize) -> Option<Make> {
+        let (t, wood) = (self.town(v), self.villages[v].wood);
+        let can = |m: Make| t.has(m) < self.needed(v, m) && wood >= m.spec().wood && t.iron >= m.spec().iron;
+        t.order.filter(|&m| m.weapon() && can(m)).or_else(|| {
+            [Make::Ploughs, Make::Tools].into_iter().filter(|&m| can(m)).min_by(|&a, &b| self.supplied(v, a).total_cmp(&self.supplied(v, b)))
+        })
+    }
+    /// Is the village busy with weapons? It takes hands from all other work.
+    pub fn arming(&self, v: usize) -> bool {
+        self.making(v).is_some_and(|m| m.weapon())
+    }
+    /// One in so many leaves their own work to help at the smithy while weapons are made.
+    pub(super) fn lends_a_hand(&self, id: Pid, v: usize) -> bool {
+        id % HELPERS == 0 && matches!(self.p(id).job, Job::Farmer | Job::Woodcutter | Job::Fisher | Job::Builder | Job::Hunter | Job::Miller) && self.arming(v)
+    }
+    /// Every village has the tools it needs to begin with.
+    pub fn stock_tools(&mut self) {
+        for v in 0..self.villages.len() {
+            for m in [Make::Ploughs, Make::Tools] {
+                let n = self.needed(v, m) as i32 - self.town(v).has(m) as i32;
+                self.craft.towns[v].add(m, n.max(0));
+            }
+        }
+    }
+    /// Once a day some of the tools are worn out. The smith makes new ones, when nobody has asked for weapons.
+    pub(super) fn wear_out(&mut self, v: usize) {
+        for m in [Make::Ploughs, Make::Tools] {
+            let n = (0..self.town(v).has(m)).filter(|_| self.rng.chance(1.0 / LASTS)).count();
+            self.craft.towns[v].add(m, -(n as i32));
+        }
+    }
+
+    /// One turn at the anvil. Returns whether the smith had something of the kind to work on.
     pub(super) fn forge(&mut self, id: Pid, v: usize, gain: f32) -> bool {
-        let Some(m) = self.town(v).order else { return false };
-        let s = m.spec();
-        let most = if m.weapon() { RACK } else { self.villages[v].fields.len() as u16 };
+        let Some(m) = self.making(v) else { return false };
+        let (s, most) = (m.spec(), self.needed(v, m));
         let t = &mut self.craft.towns[v];
         let vil = &mut self.villages[v];
-        if t.has(m) >= most || vil.wood < s.wood || t.iron < s.iron {
-            return false;
-        }
         t.work += gain / s.work;
         if t.work < 1.0 {
             return true;
@@ -297,57 +347,76 @@ impl Sim {
         vil.wood -= s.wood;
         t.iron -= s.iron;
         t.add(m, 1);
-        let done = t.has(m) >= most;
+        let done = m.weapon() && t.has(m) >= most;
         let (c, vn, realm, day) = (vil.c, vil.name.clone(), vil.realm, self.day);
         let line = format!("Made my first {}.", s.one);
         if !self.p(id).log.iter().any(|l| l.1 == line) {
             self.pm(id).remember(day, line);
         }
         if done {
-            let wanted = self.banners(realm).any(|h| [h.captain].iter().chain(&h.members).any(|&p| self.gear(p).is_none()));
-            let text = if m.weapon() { format!("The rack at the smithy in {vn} is full of {}.{}", s.many, if wanted { " A host that rests there will take them up." } else { "" }) } else { format!("There is a new plough for every field in {vn}.") };
-            self.tell(What::Work, c, Some(id), &[realm], text);
-            if !m.weapon() {
-                self.craft.towns[v].order = None;
-            }
+            let wanted = self.banners(realm).any(|h| self.bow_room(h) || m != Make::Bows && [h.captain].iter().chain(&h.members).any(|&p| self.gear(p).is_none()));
+            self.tell(What::Work, c, Some(id), &[realm], format!("The rack at the smithy in {vn} is full of {}.{}", s.many, if wanted { " A host that rests there will take them up." } else { "" }));
         }
         true
     }
 
-    /// Why the smith is not making what was asked for.
+    /// Why the smith is not making the weapons that were asked for.
     pub fn forge_wants(&self, v: usize) -> Option<&'static str> {
         let (t, s) = (self.town(v), self.town(v).order?.spec());
         if t.iron < s.iron { Some("iron") } else if self.villages[v].wood < s.wood { Some("timber") } else { None }
     }
 
-    /// How much more a field gives when there are ploughs to turn it.
+    /// What a field gives, by how many ploughs there are to turn it.
     pub fn harvest(&self, v: usize) -> f32 {
-        1.0 + 0.35 * (self.town(v).has(Make::Ploughs) as f32 / self.villages[v].fields.len().max(1) as f32).min(1.0)
+        0.85 + 0.3 * self.supplied(v, Make::Ploughs)
+    }
+    /// How much people get done in the woods, at sea, in the mine and on a building site, by the tools they have.
+    pub fn handy(&self, v: usize) -> f32 {
+        0.85 + 0.25 * self.supplied(v, Make::Tools)
     }
 
     // ----------------------------------------------------------------- arms
-    /// A host resting at home takes what is on the rack: the captain first, then the others.
-    pub fn arm(&mut self, host: u32, v: usize) {
-        if self.town(v).weapons() == 0 {
-            return self.tell_arms(host);
+    /// No more than half of a host carry bows: somebody has to stand in front of them.
+    pub fn bow_room(&self, h: &Host) -> bool {
+        (self.armed(h, Make::Bows) + 1) * 2 <= h.size()
+    }
+    /// The one on the rack that suits somebody best.
+    fn off_the_rack(&self, v: usize, want: Option<Make>, bows: bool) -> Option<Make> {
+        let t = self.town(v);
+        Make::ALL.into_iter().filter(|&m| m.weapon() && t.has(m) > 0 && (bows || m != Make::Bows)).max_by_key(|&m| (Some(m) == want, t.has(m)))
+    }
+    /// Who in a host should be handed what next, or hand back a bow.
+    pub fn to_arm(&self, h: &Host, v: usize) -> Option<(Pid, Option<Make>)> {
+        let room = self.bow_room(h);
+        if self.armed(h, Make::Bows) * 2 > h.size() {
+            let id = h.members.iter().chain([&h.captain]).copied().filter(|&p| self.gear(p) == Some(Make::Bows)).min_by(|&a, &b| self.knack(a, Knack::Archery).total_cmp(&self.knack(b, Knack::Archery)))?;
+            return Some((id, self.off_the_rack(v, None, false)));
         }
-        let h = self.host(host).unwrap();
-        let cap = h.captain;
+        self.off_the_rack(v, None, room)?;
         // The captain first, then the most experienced, and each what they are best with.
         let mut all = h.members.clone();
         all.sort_by(|&a, &b| self.prowess(b).total_cmp(&self.prowess(a)));
-        all.insert(0, cap);
-        let swap = |&p: &Pid| self.gear(p).is_some_and(|g| self.hand_for(p).is_some_and(|(w, by)| w != g && by > 0.15 && self.town(v).has(w) > 0));
-        let Some(id) = all.iter().copied().find(|&p| self.gear(p).is_none()).or_else(|| all[1..].iter().copied().find(swap)) else { return self.tell_arms(host) };
-        let want = if id == cap { Some(Make::Swords) } else { self.hand_for(id).map(|w| w.0) };
-        let old = self.gear(id);
-        let Some(m) = self.take_weapon(v, want) else { return };
-        if let Some(o) = old {
+        all.insert(0, h.captain);
+        if let Some(&id) = all.iter().find(|&&p| self.gear(p).is_none()) {
+            let want = if id == h.captain { Some(Make::Swords) } else { self.hand_for(id).map(|w| w.0) };
+            return self.off_the_rack(v, want, room).map(|m| (id, Some(m)));
+        }
+        all[1..].iter().find_map(|&p| {
+            let (w, by) = self.hand_for(p)?;
+            (self.gear(p) != Some(w) && by > 0.15 && self.town(v).has(w) > 0 && (room || w != Make::Bows)).then_some((p, Some(w)))
+        })
+    }
+    /// A host resting at home takes what is on the rack, one at a time.
+    pub fn arm(&mut self, host: u32, v: usize) {
+        let Some((id, new)) = self.to_arm(self.host(host).unwrap(), v) else { return self.tell_arms(host) };
+        if let Some(o) = self.gear(id) {
             self.craft.towns[v].add(o, 1);
         }
-        self.set_gear(id, Some(m));
-        self.host_mut(host).unwrap().handed.push((v, id, m));
+        self.set_gear(id, new);
         let (day, vn) = (self.day, self.villages[v].name.clone());
+        let Some(m) = new else { return self.pm(id).remember(day, format!("Left my bow in {vn}: there were archers enough.")) };
+        self.craft.towns[v].add(m, -1);
+        self.host_mut(host).unwrap().handed.push((v, id, m));
         self.pm(id).remember(day, format!("Was given a {} from the smithy in {vn}.", m.spec().one));
     }
     /// They are handed out one at a time, but told of together. The other lords keep theirs to themselves.
@@ -360,7 +429,7 @@ impl Sim {
         let armed = Make::ALL.iter().filter(|m| m.weapon()).map(|&m| self.armed(h, m)).sum::<usize>();
         let gear: Vec<Make> = handed.iter().map(|a| a.2).collect();
         let (n, vn, what) = (self.p(cap).full(), &self.villages[v].name, listed(&gear));
-        let now = if armed == size { "Everyone is armed now".to_string() } else { format!("{armed} of {size} {} armed now", if armed == 1 { "is" } else { "are" }) };
+        let now = if armed == size { "Everyone has a bow or a sword now".to_string() } else { format!("{armed} of {size} {} a bow or a sword now", if armed == 1 { "has" } else { "have" }) };
         let text = match handed.len() {
             1 if first == cap => format!("{n} took {what} from the smithy in {vn}. {now}."),
             1 => format!("{} of {n}'s host took {what} from the smithy in {vn}. {now}.", self.p(first).full()),
@@ -368,11 +437,31 @@ impl Sim {
         };
         self.whisper(What::Work, pos, Some(cap), realm, text);
     }
-    pub(super) fn take_weapon(&mut self, v: usize, want: Option<Make>) -> Option<Make> {
-        let t = &self.craft.towns[v];
-        let m = Make::ALL.into_iter().filter(|m| m.weapon() && t.has(*m) > 0).max_by_key(|&m| (Some(m) == want, t.has(m)))?;
+    /// Off the rack in a hurry, for somebody who defends their home.
+    pub(super) fn take_weapon(&mut self, v: usize, want: Option<Make>, bows: bool) -> Option<Make> {
+        let m = self.off_the_rack(v, want, bows)?;
         self.craft.towns[v].add(m, -1);
         Some(m)
+    }
+    /// What somebody brings from home when there is neither a bow nor a sword for them.
+    pub fn makeshift(&self, id: Pid) -> Makeshift {
+        match self.p(id).job {
+            Job::Farmer | Job::Shepherd => Makeshift::Fork,
+            Job::Woodcutter | Job::Builder | Job::Smith | Job::Miller | Job::Miner => Makeshift::Axe,
+            _ => Makeshift::Spear,
+        }
+    }
+    /// "a sword", "a pitchfork": what somebody fights with.
+    pub fn wields(&self, id: Pid) -> &'static str {
+        match self.gear(id) {
+            Some(Make::Bows) => "a bow",
+            Some(_) => "a sword",
+            None => match self.makeshift(id) {
+                Makeshift::Fork => "a pitchfork",
+                Makeshift::Axe => "an axe",
+                Makeshift::Spear => "a spear",
+            },
+        }
     }
     /// Back on the rack at home.
     pub(super) fn hand_in(&mut self, id: Pid) {
@@ -691,7 +780,7 @@ impl Sim {
         true
     }
     pub(super) fn wall_done(&mut self, id: Pid, v: usize, i: usize, gain: f32) {
-        let gain = gain * self.oversight(v);
+        let gain = gain * self.oversight(v) * self.handy(v);
         let t = &mut self.craft.towns[v];
         let Some(w) = t.wall.as_mut() else { return };
         if w.whole() {
@@ -829,10 +918,13 @@ impl Sim {
         }
         let war = self.contends();
         let t = self.town(v);
-        let order = if war && t.weapons() < 10 {
-            Some(if t.iron >= 6.0 { Make::Swords } else { Make::Bows })
-        } else if (t.has(Make::Ploughs) as usize) < self.villages[v].fields.len() {
-            Some(Make::Ploughs)
+        // Weapons cost a village dearly, and only half of a host can use bows.
+        let order = if !war {
+            None
+        } else if t.iron >= 6.0 && t.has(Make::Swords) < 6 {
+            Some(Make::Swords)
+        } else if t.has(Make::Bows) < 4 {
+            Some(Make::Bows)
         } else {
             None
         };
