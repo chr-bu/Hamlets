@@ -62,7 +62,7 @@ models!(
     Grave, Fence, Tent, Bench, Crop, Stook, Rock, Pole,
     OakTiny, BirchTiny, Bush,
     Hind, Boar, Fox, Wolf, Bear, Hare, Hen, Duck, Heron, Eagle, Gull, Fish, Seal, Dolphin, Whale, Arrow,
-    Sword, Pick, Plough, Rack, RackBow, RackSword, Mine, Poles, Wall, Pier, Tower, Gate, Leaf, Monument, Statue, Ram, Block
+    Sword, Pick, Plough, Rack, RackBow, RackSword, Mine, Poles, Wall, Pier, Tower, Gate, Leaf, Monument, Statue, Ram, Block, Mail, Helm
 );
 
 #[derive(Default)]
@@ -520,6 +520,42 @@ pub fn build(m: M) -> B {
         M::Helmet => {
             b.on(HEAD, OWN).tube(vec3(0.0, 1.06, 0.0), vec3(0.0, 1.14, 0.0), 0.135, 0.12, 9, shade(IRON, 0.8), IRON);
             b.tube(vec3(0.0, 1.14, 0.0), vec3(0.0, 1.27, 0.0), 0.12, 0.02, 9, IRON, WHITE);
+        }
+        // Bands of light and dark rings, a little wider than the clothes under them.
+        M::Mail => {
+            let (dark, light) = ([84, 89, 96], [122, 128, 136]);
+            b.on(BODY, OWN);
+            let (rows, y0, y1) = (30, 0.33f32, 0.885f32);
+            let wide = |y: f32| if y < 0.58 { lerp(0.222, 0.172, (y - 0.33) / 0.25) } else { lerp(0.172, 0.158, (y - 0.58) / 0.3) };
+            for k in 0..rows {
+                let y = |k: i32| lerp(y0, y1, k as f32 / rows as f32);
+                let (a, z) = (y(k), y(k + 1));
+                let c = if k % 2 == 0 { dark } else { light };
+                b.tube(vec3(0.0, a, 0.0), vec3(0.0, z, 0.0), wide(a) + 0.003, wide(z), 9, shade(c, 0.85), c);
+            }
+            // The colours of their lord, before and behind.
+            b.on(BODY, C2);
+            for z in [1.0f32, -1.0] {
+                b.bx(vec3(0.0, 0.735, 0.166 * z), vec3(0.082, 0.145, 0.010), WHITE);
+                b.boxr(vec3(0.0, 0.43, 0.203 * z), vec3(0.082, 0.165, 0.010), Mat3::from_rotation_x(-0.19 * z), NAT);
+            }
+            for (part, x) in [(ARM_L, 0.18f32), (ARM_R, -0.18)] {
+                b.on(part, OWN);
+                for k in 0..12 {
+                    let at = |k: i32| vec3(x * lerp(1.12, 1.0, k as f32 / 12.0), lerp(0.64, 0.875, k as f32 / 12.0), 0.0);
+                    let c = if k % 2 == 0 { dark } else { light };
+                    b.tube(at(k), at(k + 1), 0.071, 0.074, 7, shade(c, 0.85), c);
+                }
+            }
+        }
+        // A round helmet with a rim and a nose guard, over a hood of mail.
+        M::Helm => {
+            b.on(HEAD, OWN).tube(vec3(0.0, 0.83, -0.01), vec3(0.0, 0.93, -0.02), 0.165, 0.112, 9, [80, 85, 92], [112, 118, 126]);
+            b.blob(vec3(0.0, 0.99, -0.055), vec3(0.127, 0.115, 0.095), 0.0, 1, 0, [80, 85, 92], [112, 118, 126]);
+            b.tube(vec3(0.0, 1.055, 0.0), vec3(0.0, 1.09, 0.0), 0.142, 0.142, 10, shade(IRON, 0.7), shade(IRON, 0.8));
+            b.tube(vec3(0.0, 1.09, 0.0), vec3(0.0, 1.18, 0.0), 0.138, 0.105, 10, [128, 134, 142], [146, 152, 160]);
+            b.tube(vec3(0.0, 1.18, 0.0), vec3(0.0, 1.25, 0.0), 0.105, 0.015, 10, [146, 152, 160], [166, 172, 180]);
+            b.bx(vec3(0.0, 1.03, 0.132), vec3(0.014, 0.05, 0.01), IRON);
         }
         M::Cape => {
             b.on(FLAG, C2);

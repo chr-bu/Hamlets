@@ -114,7 +114,8 @@ pub fn draw(ctx: &egui::Context, g: &mut Game) {
 fn mate(s: &Sim, c: Pid) -> String {
     let home = s.household(c).len();
     let kin = match home { 0 => String::new(), n => format!(", and {n} of the family") };
-    format!("{}, {}, {}{kin}", s.p(c).full(), s.p(c).age(s.day) as u32, s.repute(c))
+    let old = match s.sail_along(c).len() { 0 => String::new(), 1 => ", with a veteran".into(), n => format!(", with {n} veterans") };
+    format!("{}, {}, {}{kin}{old}", s.p(c).full(), s.p(c).age(s.day) as u32, s.repute(c))
 }
 
 fn voyage(ctx: &egui::Context, g: &mut Game) {
@@ -236,6 +237,18 @@ fn retinue(ui: &mut egui::Ui, g: &mut Game, next: &mut Option<Sel>) {
                 *next = Some(Sel::Person(c));
             }
             ui.label(RichText::new(format!("{}, {}", s.p(c).age(s.day) as u32, s.repute(c))).small());
+            let old = s.followers(c);
+            if !old.is_empty() {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 7.0;
+                    ui.label(RichText::new("Veterans").small().color(DIM)).on_hover_text(format!("Renowned soldiers. They come when this captain is called, and up to {} sail along to a new island.", crate::sim::FOLLOW));
+                    for m in old {
+                        if link(ui, s.p(m).full()) {
+                            *next = Some(Sel::Person(m));
+                        }
+                    }
+                });
+            }
         };
         head(ui, "In command");
         for h in s.banners(g.me) {

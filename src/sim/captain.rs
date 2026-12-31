@@ -71,8 +71,10 @@ impl Sim {
         if own && rank(now) < RANKS.len() {
             return; // there are too many of them to tell of every step
         }
+        self.swear(id);
+        let after = self.band.sworn.get(&id).filter(|_| own).map_or(String::new(), |&c| format!(", and belongs to the retinue of {}", self.p(c).full()));
         let (n, at) = (self.p(id).full(), self.p(id).pos);
-        self.whisper(What::Rule, at, Some(id), self.realm_of(id), format!("{n} has become a {r} {who}."));
+        self.whisper(What::Rule, at, Some(id), self.realm_of(id), format!("{n} has become a {r} {who}{after}."));
     }
     /// The best somebody has learned about fighting, with a bow or without.
     pub fn prowess(&self, id: Pid) -> f32 {
@@ -83,6 +85,14 @@ impl Sim {
             0 => "green",
             r => RANKS[r - 1],
         }
+    }
+    /// 0 for green, up to 3 for renowned.
+    pub(super) fn standing(&self, id: Pid) -> usize {
+        rank(self.prowess(id))
+    }
+    /// Seasoned soldiers go to war in mail and a helmet. It is only for show.
+    pub fn mailed(&self, id: Pid) -> bool {
+        self.standing(id) >= 2
     }
     /// Followers who are seasoned, or better.
     pub fn veterans(&self, h: &Host) -> usize {

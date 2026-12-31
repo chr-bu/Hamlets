@@ -48,8 +48,11 @@ pub fn shots(seed: u32) {
         if p[5] == "veterans" {
             let h = g.sim.host(g.active.unwrap()).unwrap().clone();
             for (i, &m) in h.members.iter().enumerate() {
-                g.sim.skills.insert(m, vec![0.0, 0.0, 0.0, 0.0, i as f32 * 0.09, 0.3]);
+                g.sim.skills.insert(m, vec![0.0, 0.0, 0.0, 0.0, if i % 2 == 0 { 0.8 } else { i as f32 * 0.08 }, 0.3]);
             }
+        }
+        if p[5] == "veterans" {
+            g.sim.swear_all();
         }
         g.help = p[5] == "help";
         g.sel = if p[5] == "village" { game::Sel::Village(v) } else if p[5] == "veterans" { game::Sel::Host(g.active.unwrap()) } else { game::Sel::None };

@@ -34,6 +34,7 @@ impl Sim {
             played: vec![lord],
             toil: Default::default(),
             fate: Default::default(),
+            band: Default::default(),
             won: false,
             dawn: 0,
             wild: Wild::default(),

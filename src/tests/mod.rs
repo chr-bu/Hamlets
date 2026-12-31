@@ -1,4 +1,5 @@
 //! Tests that play whole lands. What several of them need is here.
+mod bands;
 mod captains;
 mod commands;
 mod graves;
@@ -43,7 +44,7 @@ fn meeting_in(seed: u32, rivals: Rivals, posture: Posture, ours: usize, theirs: 
     (s, a, b)
 }
 
-const SAGA: usize = 4 + 2 + 3 + 2 + 2 + 2; // bytes of an empty one, of an empty market, of an empty watch, of who plays, of who has to rest and of who has lost
+const SAGA: usize = 4 + 2 + 3 + 2 + 2 + 2 + 1; // bytes of an empty one, of an empty market, of an empty watch, of who plays, of who has to rest of who has lost and of who follows whom
 
 fn run(s: &mut Sim, seconds: usize) {
     for _ in 0..seconds * 20 {

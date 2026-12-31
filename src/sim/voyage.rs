@@ -47,6 +47,7 @@ pub(super) struct Mate {
 pub struct Crew {
     pub(super) saga: Saga,
     pub(super) families: Vec<Vec<Mate>>, // that of the leader first, and the captain first in each
+    sworn: Vec<(Pid, Pid)>, // which of them follow whom
     day: f32,
 }
 
@@ -133,6 +134,7 @@ impl Sim {
         p.remember(day, "Took command of a host again.");
         let (n, vn) = (self.p(id).full(), self.villages[v].name.clone());
         self.tell(What::Rule, at, Some(id), &[self.first()], format!("{n} has answered your call, and takes command in {vn}."));
+        self.rejoin(h);
         Some(h)
     }
 
@@ -211,7 +213,9 @@ impl Sim {
         (saga.waiting, saga.peace) = (vec![], false);
         let mut aboard: Vec<Pid> = vec![];
         let mut families = vec![];
-        for &c in &go {
+        // The captains, and then their veterans, each with those at home.
+        let veterans: Vec<(Pid, Pid)> = go.iter().flat_map(|&c| self.sail_along(c).into_iter().map(move |m| (m, c))).filter(|m| !go.contains(&m.0)).collect();
+        for c in go.iter().copied().chain(veterans.iter().map(|m| m.0)) {
             let who: Vec<Pid> = [c].into_iter().chain(self.household(c)).filter(|i| !aboard.contains(i) && (*i == c || !go.contains(i))).collect();
             aboard.extend(&who);
             // Two captains who are married share a house, whoever of them comes first.
@@ -224,7 +228,7 @@ impl Sim {
             }
         }
         saga.roll.extend(stay.iter().filter(|c| !aboard.contains(c)).map(|&c| self.line(c, End::Settled)));
-        Sim::found(self.first(), seed, rivals, Some(Crew { saga, families, day: self.day }))
+        Sim::found(self.first(), seed, rivals, Some(Crew { saga, families, sworn: veterans, day: self.day }))
     }
 
     /// The crew comes ashore and settles in its first village.
@@ -272,6 +276,7 @@ impl Sim {
                 self.set_job(id, j);
             }
         }
+        self.band.sworn = crew.sworn.iter().map(|(m, c)| (new[m], new[c])).collect();
         let n = self.saga.waiting.len();
         let who = if n == 1 { "a captain".to_string() } else { format!("{n} captains") };
         self.tell(What::Rule, c, None, &[self.first()], format!("You have come ashore at {vn} with {who}, and {} people in all.", new.len()));

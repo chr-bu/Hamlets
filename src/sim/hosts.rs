@@ -234,7 +234,7 @@ impl Sim {
         id
     }
 
-    fn enlist(&mut self, host: u32, id: Pid) {
+    pub(super) fn enlist(&mut self, host: u32, id: Pid) {
         if self.p(id).inside {
             let d = self.buildings[self.indoors(id) as usize].door();
             let p = self.pm(id);
@@ -255,6 +255,7 @@ impl Sim {
         p.host = Some(host);
         p.task = Task { kind: Kind::March, doing: true, t: 1.0, r: 0 };
         self.host_mut(host).unwrap().members.push(id);
+        self.swear(id);
     }
 
     pub fn raise_captain(&mut self, v: usize, realm: u8) -> Option<u32> {
@@ -267,15 +268,20 @@ impl Sim {
         }).max_by(|&a, &b| {
             let f = |i: Pid| {
                 let p = self.p(i);
-                p.skill * 3.0 + self.experience(i) * 4.0 + if p.is(Trait::Brave) { 3.0 } else { 0.0 } + if p.is(Trait::Kind) { 1.0 } else { 0.0 } - if p.is(Trait::Timid) { 3.0 } else { 0.0 }
+                // Veterans are first in line.
+                let old = self.standing(i);
+                let first = if old >= 2 { old as f32 * 50.0 } else { 0.0 };
+                first + p.skill * 3.0 + self.experience(i) * 4.0 + if p.is(Trait::Brave) { 3.0 } else { 0.0 } + if p.is(Trait::Kind) { 1.0 } else { 0.0 } - if p.is(Trait::Timid) { 3.0 } else { 0.0 }
             };
             f(a).total_cmp(&f(b))
         })?;
         let h = self.new_host(realm, best);
         self.pm(best).captain = true;
+        let was = if self.standing(best) >= 2 { format!(", a {} soldier,", self.grade(best)) } else { String::new() };
+        self.promote(best);
         let (n, vn, at) = (self.p(best).full(), self.villages[v].name.clone(), self.p(best).pos);
         self.pm(best).remember(day, "Was named a captain.");
-        self.tell_host(at, Some(best), realm, format!("{n} of {vn} is now a captain."));
+        self.tell_host(at, Some(best), realm, format!("{n} of {vn}{was} is now a captain."));
         self.host_mut(h).unwrap().food = 12.0;
         Some(h)
     }
@@ -283,9 +289,10 @@ impl Sim {
     /// Ask a village for followers. Returns how many came.
     pub fn muster(&mut self, host: u32, v: usize, count: usize) -> usize {
         let day = self.day;
+        let cap = self.host(host).map(|h| h.captain).unwrap_or(0);
         let mut c: Vec<(f32, Pid)> = self.villages[v].folk.iter().filter_map(|&i| {
             let p = self.p(i);
-            if p.host.is_some() || !p.of_age(day) || p.health < 70.0 || p.job == Job::Keeper || self.waits(i) || self.spy(i).is_some() {
+            if p.host.is_some() || !p.of_age(day) || p.health < 70.0 || p.job == Job::Keeper || self.waits(i) || self.spy(i).is_some() || self.spoken_for(i, cap) {
                 return None;
             }
             let kids = p.children.iter().filter(|&&c| self.p(c).age(day) < 12.0).count() as f32;
@@ -293,7 +300,6 @@ impl Sim {
             Some((w, i))
         }).collect();
         c.sort_by(|a, b| b.0.total_cmp(&a.0));
-        let cap = self.host(host).map(|h| h.captain).unwrap_or(0);
         let cn = self.p(cap).full();
         let mut n = 0;
         for (_, i) in c.into_iter().take(count) {
@@ -319,12 +325,16 @@ impl Sim {
         host.members.retain(|&m| m != id);
         if was_captain && host.captain == id {
             // The most seasoned follower steps up, or the host goes home.
-            let next = self.host(h).unwrap().members.iter().copied().max_by(|&a, &b| (self.p(a).skill + self.experience(a)).total_cmp(&(self.p(b).skill + self.experience(b))));
+            let next = self.host(h).unwrap().members.iter().copied().max_by(|&a, &b| (self.p(a).skill + self.experience(a) + if self.renowned(a) { 5.0 } else { 0.0 }).total_cmp(&(self.p(b).skill + self.experience(b) + if self.renowned(b) { 5.0 } else { 0.0 })));
             match next {
                 Some(n) if self.host(h).unwrap().militia.is_none() => {
                     let host = self.host_mut(h).unwrap();
                     host.captain = n;
                     host.members.retain(|&m| m != n);
+                    self.promote(n);
+                    for m in self.host(h).unwrap().members.clone() {
+                        self.swear(m);
+                    }
                     let (name, at, realm) = (self.p(n).full(), self.p(n).pos, self.host(h).unwrap().realm);
                     let day = self.day;
                     self.pm(n).captain = true;
@@ -735,7 +745,9 @@ impl Sim {
                 let hm = self.host_mut(id).unwrap();
                 hm.food = (hm.food - eat * if winter { 1.6 } else { 1.0 }).max(0.0);
                 if hm.food <= 0.0 && self.rng.chance(0.02) {
-                    if let Some(&m) = self.host(id).unwrap().members.last() {
+                    // The veterans hold out longest.
+                    let l = &self.host(id).unwrap().members;
+                    if let Some(m) = l.iter().rev().copied().find(|m| !self.band.sworn.contains_key(m)).or(l.last().copied()) {
                         self.leave_host(m);
                         let day = self.day;
                         self.pm(m).remember(day, "Went home hungry from the marches.");
@@ -975,7 +987,7 @@ impl Sim {
             self.enlist(h, p);
         }
         for p in self.host(h).unwrap().members.clone() {
-            let m = self.take_weapon(v, false);
+            let m = self.take_weapon(v, self.hand_for(p).map(|w| w.0));
             self.set_gear(p, m);
         }
         let hm = self.host_mut(h).unwrap();

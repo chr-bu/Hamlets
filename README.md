@@ -84,7 +84,9 @@ Followers learn too, and keep it for life, also when they go home to their field
 - **Fighting**: strikes harder and is hurt less. Learned in battle, most of all by beating a worthy enemy.
 - **Archery**: hits more often. Learned by shooting, in battle or on the hunt.
 
-They go from green to practised, seasoned and renowned. The host's panel shows it beside each name, and a captain's box tells how many are seasoned. When a village is asked for soldiers the veterans come first, and at home they make it harder to take. New captains are often found among them. The other lords' soldiers learn at half the speed.
+They go from green to practised, seasoned and renowned. The host's panel shows it beside each name, and a captain's box tells how many are seasoned. When a village is asked for soldiers the veterans come first, and at home they make it harder to take. Seasoned ones at home are first in line when a captain is named, and start out knowing something of battle and marching. They also get their weapons first, bows for archers and swords for the others.
+
+Seasoned soldiers wear mail and a helmet in the field, only for show. Whoever becomes renowned joins the retinue of the captain they follow. They come when that captain is called, and up to five sail along to a new island with their families. The other lords' soldiers learn at half the speed.
 
 ## Smithies and walls
 

@@ -107,7 +107,7 @@ fn a_fight_goes_on_after_loading() {
 fn saves_from_before_forced_marches_still_open() {
     let s = Sim::new(7, Rivals::Contested);
     let mut old = encode(&s).unwrap();
-    old.truncate(old.len() - 4);
+    old.truncate(old.len() - 5);
     old[..8].copy_from_slice(BEFORE_HASTE);
     let b = decode(&old).unwrap();
     assert!(b.played == s.played && b.live == s.live && b.toil.forced.is_empty() && b.toil.beaten.is_empty());
@@ -117,10 +117,23 @@ fn saves_from_before_forced_marches_still_open() {
 fn saves_from_before_there_was_war_still_open() {
     let s = Sim::new(7, Rivals::Contested);
     let mut old = encode(&s).unwrap();
-    old.truncate(old.len() - 2);
+    old.truncate(old.len() - 3);
     old[..8].copy_from_slice(BEFORE_WAR);
     let b = decode(&old).unwrap();
     assert!(b.live == s.live && b.fate.homeless.is_empty() && b.fate.lost.is_empty());
+}
+
+#[test]
+fn saves_from_before_there_were_bands_still_open() {
+    let mut s = Sim::new(7, Rivals::Contested);
+    let h = s.hosts.iter().find(|h| h.realm == PLAYER).unwrap();
+    let (cap, m) = (h.captain, h.members[0]);
+    s.skills.insert(m, vec![0.0, 0.0, 0.0, 0.0, 0.9]);
+    let mut old = encode(&s).unwrap();
+    old.truncate(old.len() - 1);
+    old[..8].copy_from_slice(BEFORE_BANDS);
+    // Whoever is renowned already joins at once.
+    assert!(decode(&old).unwrap().followers(cap) == [m]);
 }
 
 /// The game was called Warlords before: its lands come along once, and the old ones stay.

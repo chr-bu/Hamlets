@@ -97,7 +97,7 @@ pub(super) fn people(pic: &mut View, d: &mut Decor, crew: &[(u32, Vec2)]) {
             } else if host.is_some() {
                 let mut j = i;
                 j.c2 = realm;
-                pic.put(M::Tabard, j);
+                pic.put(if s.mailed(id) { M::Mail } else { M::Tabard }, j);
             }
             continue;
         }
@@ -111,18 +111,24 @@ pub(super) fn people(pic: &mut View, d: &mut Decor, crew: &[(u32, Vec2)]) {
             add(M::Beard, under);
         }
         if host.is_some() {
-            add(M::Tabard, realm);
+            // Mail and a helmet are for seasoned soldiers.
+            let old = s.mailed(id);
+            if old {
+                add(M::Mail, realm);
+                add(M::Helm, realm);
+            } else {
+                add(M::Tabard, realm);
+            }
             if p.captain {
                 add(M::Cape, realm);
-                add(M::Helmet, realm);
+                if !old {
+                    add(M::Helmet, realm);
+                }
                 add(M::Banner, realm);
                 if s.gear(id) == Some(Make::Swords) {
                     add(M::Sword, realm);
                 }
             } else {
-                if id % 2 == 0 {
-                    add(M::Helmet, realm);
-                }
                 match s.gear(id) {
                     _ if ram.is_some() => {}
                     Some(Make::Bows) => add(M::Bow, realm),

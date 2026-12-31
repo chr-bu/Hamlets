@@ -3,6 +3,7 @@ pub mod alarm;
 mod burial;
 pub mod captain;
 pub mod command;
+mod band;
 pub mod craft;
 mod fate;
 pub mod hosts;
@@ -265,6 +266,7 @@ pub enum Rivals { None, Neighbourly, Contested, War }
 pub use captain::Knack;
 pub use command::{Answer, Command};
 pub use craft::{Craft, Make, Missile, Part, Wall};
+pub use band::{Band, FOLLOW};
 pub use fate::Fate;
 pub use hosts::{Deed, Host, Order, Posture, Toil};
 pub use march::State;
@@ -311,8 +313,10 @@ pub struct Sim {
     pub played: Vec<u8>,
     /// Who marches hard, and who has to rest. Saves up to 0.1.8 have none.
     pub toil: Toil,
-    /// Who has been put out of the game. Saves up to 0.1.13 have none. Anything new goes after this.
+    /// Who has been put out of the game. Saves up to 0.1.13 have none.
     pub fate: Fate,
+    /// Which veterans follow which captain. Saves up to 0.1.14 have none. Anything new goes after this.
+    pub band: Band,
     #[serde(skip)]
     pub lords: Vec<lords::Lord>,
     #[serde(skip)]

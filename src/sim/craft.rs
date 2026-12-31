@@ -317,14 +317,24 @@ impl Sim {
 
     // ----------------------------------------------------------------- arms
     /// A host resting at home takes what is on the rack: the captain first, then the others.
-    pub(super) fn arm(&mut self, host: u32, v: usize) {
+    pub fn arm(&mut self, host: u32, v: usize) {
         if self.town(v).weapons() == 0 {
             return self.tell_arms(host);
         }
         let h = self.host(host).unwrap();
-        let Some(id) = [h.captain].into_iter().chain(h.members.iter().copied()).find(|&p| self.gear(p).is_none()) else { return self.tell_arms(host) };
-        let captain = id == h.captain;
-        let Some(m) = self.take_weapon(v, captain) else { return };
+        let cap = h.captain;
+        // The captain first, then the most experienced, and each what they are best with.
+        let mut all = h.members.clone();
+        all.sort_by(|&a, &b| self.prowess(b).total_cmp(&self.prowess(a)));
+        all.insert(0, cap);
+        let swap = |&p: &Pid| self.gear(p).is_some_and(|g| self.hand_for(p).is_some_and(|(w, by)| w != g && by > 0.15 && self.town(v).has(w) > 0));
+        let Some(id) = all.iter().copied().find(|&p| self.gear(p).is_none()).or_else(|| all[1..].iter().copied().find(swap)) else { return self.tell_arms(host) };
+        let want = if id == cap { Some(Make::Swords) } else { self.hand_for(id).map(|w| w.0) };
+        let old = self.gear(id);
+        let Some(m) = self.take_weapon(v, want) else { return };
+        if let Some(o) = old {
+            self.craft.towns[v].add(o, 1);
+        }
         self.set_gear(id, Some(m));
         self.host_mut(host).unwrap().handed.push((v, id, m));
         let (day, vn) = (self.day, self.villages[v].name.clone());
@@ -348,9 +358,9 @@ impl Sim {
         };
         self.whisper(What::Work, pos, Some(cap), realm, text);
     }
-    pub(super) fn take_weapon(&mut self, v: usize, captain: bool) -> Option<Make> {
+    pub(super) fn take_weapon(&mut self, v: usize, want: Option<Make>) -> Option<Make> {
         let t = &self.craft.towns[v];
-        let m = Make::ALL.into_iter().filter(|m| m.weapon() && t.has(*m) > 0).max_by_key(|&m| (captain && m == Make::Swords, t.has(m)))?;
+        let m = Make::ALL.into_iter().filter(|m| m.weapon() && t.has(*m) > 0).max_by_key(|&m| (Some(m) == want, t.has(m)))?;
         self.craft.towns[v].add(m, -1);
         Some(m)
     }
