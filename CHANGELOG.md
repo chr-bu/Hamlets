@@ -5,6 +5,10 @@ What has changed in each release of Hamlets, newest first. The downloads are on 
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.1.16 (2026-12-31)
+
 ### Added
 - Villages make their own ploughs and tools as they need them, without being told. Ploughs give richer harvests, and with good tools people fell, fish, dig and build faster. They wear out in about a year. Click a smithy to see how many there are.
 - Followers without a bow or a sword bring what they have at home: farmers and shepherds a pitchfork, woodcutters and craftsmen an axe, others a spear.
