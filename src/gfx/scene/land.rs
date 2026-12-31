@@ -192,6 +192,26 @@ pub(super) fn buildings(pic: &mut View) {
                 }
             }
         }
+        if bd.kind == BKind::Smithy && near && bd.built >= 1.0 {
+            // What the village gives its soldiers, on the side where there are no logs.
+            for (k, w) in s.shops(bd.village as usize).into_iter().enumerate() {
+                let q = bd.p + bd.dir.perp() * 4.0 + bd.dir * (1.1 - 2.2 * k as f32);
+                if !s.world.walkable(q) {
+                    continue;
+                }
+                let m = match w {
+                    Shop::Leather => M::WareLeather,
+                    Shop::Mail => M::WareMail,
+                    Shop::Padding => M::WarePadded,
+                    Shop::Shields => M::WareShield,
+                    Shop::Salve => M::WareSalve,
+                    Shop::Pots => M::WarePots,
+                };
+                let mut i = plain(pic.ground(q), yaw, Vec3::ONE, 41);
+                i.c2 = realm;
+                pic.put(m, i);
+            }
+        }
         let side = bd.dir.perp();
         let chim = match bd.kind {
             BKind::Cottage => Some((-side * 1.35 - bd.dir * 0.75, 4.5, 1.0)),

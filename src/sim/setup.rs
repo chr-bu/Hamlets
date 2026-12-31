@@ -35,6 +35,7 @@ impl Sim {
             toil: Default::default(),
             fate: Default::default(),
             band: Default::default(),
+            shops: Default::default(),
             won: false,
             dawn: 0,
             wild: Wild::default(),
@@ -59,6 +60,7 @@ impl Sim {
         s.world.build_nav();
         s.open_mines();
         s.open_market();
+        s.open_shops();
         for v in 0..s.villages.len() {
             s.populate(v);
         }

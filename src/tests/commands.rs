@@ -67,13 +67,13 @@ fn every_lord_can_be_played() {
 fn saves_from_before_there_was_a_choice_still_open() {
     let s = Sim::new(7, Rivals::Contested);
     let mut old = encode(&s).unwrap();
-    old.truncate(old.len() - 7);
+    old.truncate(old.len() - shops(&s) - 7);
     old[..8].copy_from_slice(BEFORE_LORDS);
     let b = decode(&old).unwrap();
     assert!(b.played == [PLAYER] && b.live == s.live && b.watch.spies.len() == s.watch.spies.len());
     // One that names nobody is refused.
     let mut bad = encode(&s).unwrap();
-    let who = bad.len() - 6;
+    let who = bad.len() - shops(&s) - 6;
     bad[who] = 0;
     assert!(decode(&bad).is_err());
 }

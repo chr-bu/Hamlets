@@ -40,7 +40,7 @@ impl Make {
 
 /// Anything loosed or thrown at somebody. New ones go last here too.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
-pub enum Missile { Arrow, Stone }
+pub enum Missile { Arrow, Stone, Pot }
 
 pub struct MissileSpec {
     pub range: f32,
@@ -55,6 +55,7 @@ impl Missile {
         match self {
             Missile::Arrow => MissileSpec { range: 30.0, speed: 26.0, arc: 0.12, hit: 0.5, harm: (5.0, 15.0) },
             Missile::Stone => MissileSpec { range: 14.0, speed: 13.0, arc: 0.2, hit: 0.45, harm: (4.0, 11.0) },
+            Missile::Pot => MissileSpec { range: 14.0, speed: 13.0, arc: 0.25, hit: 0.45, harm: (4.0, 11.0) },
         }
     }
 }
@@ -70,6 +71,15 @@ pub struct Shot {
     pub harm: f32, // nothing if it will miss
     pub fierce: bool,
 }
+impl Shot {
+    /// How long it is in the air.
+    pub fn flight(&self) -> f32 {
+        (self.to - self.from).length() / self.kind.spec().speed
+    }
+}
+
+/// How long a fire pot burns where it fell, in seconds.
+pub const BURNS: f32 = 1.4;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Part { Wall, Gate, Gap }
@@ -215,7 +225,7 @@ impl Sim {
     }
     /// A host's strength: its people, what they carry and have learned, and how well they are led.
     pub fn might(&self, h: &Host) -> f32 {
-        let bare: f32 = h.members.iter().chain([&h.captain]).map(|&p| self.gear(p).map_or(1.0, |m| m.spec().might) * self.valour(p)).sum();
+        let bare: f32 = h.members.iter().chain([&h.captain]).map(|&p| self.gear(p).map_or(1.0, |m| m.spec().might) * self.valour(p) * self.sturdy(p)).sum();
         bare * (1.0 + 0.2 * self.knack(h.captain, Knack::Battle))
     }
     /// How many of a host carry something, for the interface.
@@ -438,13 +448,35 @@ impl Sim {
         while k < self.craft.shots.len() {
             let s = &mut self.craft.shots[k];
             s.t += DT;
-            if s.t * s.kind.spec().speed < (s.to - s.from).length() {
+            let late = s.t - s.flight();
+            if late < 0.0 {
                 k += 1;
+                continue;
+            }
+            if s.kind == Missile::Pot {
+                // It bursts once, and burns on for a moment.
+                let s = s.clone();
+                if late < DT {
+                    self.burst(&s);
+                }
+                if late < BURNS {
+                    k += 1;
+                } else {
+                    self.craft.shots.swap_remove(k);
+                }
+                if late >= DT {
+                    continue;
+                }
+                if s.harm > 0.0 {
+                    let harm = self.fended(s.at, s.harm);
+                    self.hurt(s.at, harm, s.fierce);
+                }
                 continue;
             }
             let s = self.craft.shots.swap_remove(k);
             if s.harm > 0.0 {
-                self.hurt(s.at, s.harm, s.fierce);
+                let harm = self.fended(s.at, s.harm);
+                self.hurt(s.at, harm, s.fierce);
             }
         }
         if self.craft.stale && self.ticks % 200 == 0 {
@@ -747,8 +779,10 @@ impl Sim {
         let h = self.host(id).unwrap();
         let marks = self.marks(h);
         let bows = self.town(v).has(Make::Bows) as usize;
+        // There are not enough for every throw.
+        let pots = self.shops(v).contains(&Shop::Pots);
         for (k, p) in up.into_iter().enumerate() {
-            let m = if k < bows { Missile::Arrow } else { Missile::Stone };
+            let m = if k < bows { Missile::Arrow } else if pots && (self.ticks / 20 + p as u64) % 12 == 0 { Missile::Pot } else { Missile::Stone };
             let q = &self.p(p).task;
             if !q.doing || (self.ticks / 20 + p as u64) % 3 != 0 {
                 continue;

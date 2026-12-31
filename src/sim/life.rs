@@ -181,6 +181,7 @@ impl Sim {
         self.live.retain(|&x| x != id);
         self.leave_host(id);
         self.band.sworn.retain(|&m, &mut c| m != id && c != id);
+        self.shops.kit.remove(&id);
         let g = self.lay_to_rest(v, id);
         let p = self.pm(id);
         p.dead = Some(day);

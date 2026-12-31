@@ -191,10 +191,15 @@ pub(super) fn in_the_air(pic: &mut View, d: &Decor) {
     for q in s.craft.shots.iter().filter(|q| s.in_sight(pic.x.me, q.from) || s.in_sight(pic.x.me, q.to)) {
         let m = q.kind.spec();
         let d = q.to - q.from;
+        if q.kind == Missile::Pot && q.t > q.flight() {
+            let left = 1.0 - (q.t - q.flight()) / crate::sim::craft::BURNS;
+            pic.fire(vec3(q.to.x, w.h(q.to) + 0.1, q.to.y), 0.25 + 0.6 * left.max(0.0), (q.to - q.from).length());
+            continue;
+        }
         let k = ((q.t + x.alpha * DT) * m.speed / d.length().max(0.1)).min(1.0);
         let at = q.from.lerp(q.to, k);
         let y = lerp(w.h(q.from) + q.up, w.h(q.to) + 0.8, k) + k * (1.0 - k) * 4.0 * d.length() * m.arc * 0.5;
-        let (m, size) = match q.kind { Missile::Arrow => (M::Arrow, 1.0), Missile::Stone => (M::Rock, 0.2) };
+        let (m, size) = match q.kind { Missile::Arrow => (M::Arrow, 1.0), Missile::Stone => (M::Rock, 0.2), Missile::Pot => (M::FirePot, 1.0) };
         pic.put(m, plain(vec3(at.x, y, at.y), d.x.atan2(d.y), Vec3::splat(size), 41));
     }
     for (from, to, u) in &d.arrows {

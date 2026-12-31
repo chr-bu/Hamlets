@@ -54,6 +54,17 @@ pub fn shots(seed: u32) {
         if p[5] == "veterans" {
             g.sim.swear_all();
         }
+        if p[5] == "soldiers" {
+            // One of each kind beside another, the last few with some experience.
+            let h = g.sim.host(g.active.unwrap()).unwrap().clone();
+            for (i, &m) in h.members.iter().enumerate() {
+                let k = [vec![], vec![sim::Shop::Leather], vec![sim::Shop::Padding], vec![sim::Shop::Mail], vec![sim::Shop::Shields], vec![sim::Shop::Leather, sim::Shop::Shields]][i % 6].clone();
+                g.sim.shops.kit.insert(m, k);
+                if i >= 9 {
+                    g.sim.skills.insert(m, vec![0.0, 0.0, 0.0, 0.0, 0.7]);
+                }
+            }
+        }
         g.help = p[5] == "help";
         g.sel = if p[5] == "village" { game::Sel::Village(v) } else if p[5] == "veterans" { game::Sel::Host(g.active.unwrap()) } else { game::Sel::None };
         if p[5] == "person" {
@@ -139,6 +150,16 @@ pub fn shots(seed: u32) {
                 g.goal.at = b.door();
                 g.goal.yaw += b.dir.x.atan2(b.dir.y);
             }
+            if n == "wares" {
+                // What a village is known for beside its smithy: --craft and the number of the goods.
+                g.sim.market.stalls[v].craft = sim::Good::ALL[num("--craft", 5.0) as usize];
+                if std::env::args().any(|a| a == "--shields") {
+                    g.sim.shops.carpenters.push(v as u16);
+                }
+                let b = g.sim.buildings.iter().find(|b| b.village as usize == v && b.kind == sim::BKind::Smithy).unwrap();
+                g.goal.at = b.p + b.dir.perp() * 4.0;
+                g.goal.yaw += b.dir.x.atan2(b.dir.y);
+            }
             if n == "graves" {
                 let dead: Vec<sim::Pid> = g.sim.villages[v].folk.iter().copied().filter(|&p| g.sim.p(p).host.is_none()).take(17).collect();
                 dead.iter().for_each(|&p| g.sim.die(p, "of a fever", sim::End::Died));
@@ -172,6 +193,10 @@ pub fn shots(seed: u32) {
                 }
                 for m in [sim::Make::Bows, sim::Make::Swords] {
                     g.sim.craft.towns[v].add(m, 6);
+                }
+                if std::env::args().any(|a| a == "--pots") {
+                    g.sim.market.stalls[v].craft = sim::Good::Pots;
+                    g.sim.craft.towns[v].stock.clear();
                 }
                 if n == "siege" {
                     let (at, id) = (g.sim.villages[v].c, g.sim.hosts.iter().find(|h| h.realm == 2).unwrap().id);

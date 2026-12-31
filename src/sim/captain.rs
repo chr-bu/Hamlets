@@ -87,12 +87,8 @@ impl Sim {
         }
     }
     /// 0 for green, up to 3 for renowned.
-    pub(super) fn standing(&self, id: Pid) -> usize {
+    pub fn standing(&self, id: Pid) -> usize {
         rank(self.prowess(id))
-    }
-    /// Seasoned soldiers go to war in mail and a helmet. It is only for show.
-    pub fn mailed(&self, id: Pid) -> bool {
-        self.standing(id) >= 2
     }
     /// Followers who are seasoned, or better.
     pub fn veterans(&self, h: &Host) -> usize {

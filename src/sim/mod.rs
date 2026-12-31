@@ -16,6 +16,7 @@ pub mod news;
 pub mod names;
 pub mod people;
 pub mod setup;
+pub mod shops;
 pub mod voyage;
 pub mod watch;
 pub mod wild;
@@ -270,6 +271,7 @@ pub use band::{Band, FOLLOW};
 pub use fate::Fate;
 pub use hosts::{Deed, Host, Order, Posture, Toil};
 pub use march::State;
+pub use shops::{Shop, Shops};
 pub use market::{Good, Market};
 pub use news::{Event, What};
 pub use voyage::{End, Saga};
@@ -315,8 +317,10 @@ pub struct Sim {
     pub toil: Toil,
     /// Who has been put out of the game. Saves up to 0.1.13 have none.
     pub fate: Fate,
-    /// Which veterans follow which captain. Saves up to 0.1.14 have none. Anything new goes after this.
+    /// Which veterans follow which captain. Saves up to 0.1.14 have none.
     pub band: Band,
+    /// What the villages give their soldiers. Saves up to 0.1.14 have none. Anything new goes after this.
+    pub shops: Shops,
     #[serde(skip)]
     pub lords: Vec<lords::Lord>,
     #[serde(skip)]

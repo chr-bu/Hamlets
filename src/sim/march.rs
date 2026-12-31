@@ -181,6 +181,7 @@ impl Sim {
                     if (self.p(t).pos - from).length() < REACH {
                         struck = true;
                         let harm = self.rng.range(4.0, 17.0) * self.gear(m).map_or(1.0, |g| g.spec().harm);
+                        let harm = self.blunted(t, harm);
                         self.hurt(t, harm, false);
                     }
                 }

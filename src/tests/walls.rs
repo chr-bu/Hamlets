@@ -2,7 +2,7 @@
 use super::*;
 
 /// The player's first village, with walls all round and a host of Macbeth's sent against it.
-fn walled(posture: Posture, size: usize) -> (Sim, usize, u32) {
+pub fn walled(posture: Posture, size: usize) -> (Sim, usize, u32) {
     let mut s = Sim::new(7, Rivals::Neighbourly);
     let v = s.villages.iter().position(|v| v.realm == PLAYER).unwrap();
     s.set_guard(v, true);

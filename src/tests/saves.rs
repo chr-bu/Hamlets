@@ -24,7 +24,7 @@ fn saves_from_before_the_wildlife_still_open() {
     (a.wild, a.craft, a.market) = (Wild::default(), Craft::default(), Market::default());
     a.deer = (0..40).map(|k| { let p = a.villages[0].c + vec2(k as f32, 60.0); Beast { pos: p, prev: p, yaw: 0.0, goal: p, t: 0.0, owner: 0, shade: 0 } }).collect();
     let mut old = encode(&a).unwrap();
-    old.truncate(old.len() - postcard::to_stdvec(&Wild::default()).unwrap().len() - postcard::to_stdvec(&Craft::default()).unwrap().len() - 1 - SAGA);
+    old.truncate(old.len() - shops(&a) - postcard::to_stdvec(&Wild::default()).unwrap().len() - postcard::to_stdvec(&Craft::default()).unwrap().len() - 1 - SAGA);
     old[..8].copy_from_slice(BEFORE_WILDLIFE);
     let mut b = decode(&old).unwrap();
     assert_eq!(a.live, b.live);
@@ -74,7 +74,7 @@ fn saves_from_before_captains_learned_still_open() {
     a.skills.clear();
     a.market = Market::default();
     let mut old = encode(&a).unwrap();
-    old.truncate(old.len() - 1 - SAGA);
+    old.truncate(old.len() - shops(&a) - 1 - SAGA);
     old[..8].copy_from_slice(BEFORE_SKILLS);
     let b = decode(&old).unwrap();
     assert!(b.live == a.live && b.craft.towns.len() == a.craft.towns.len() && b.skills.is_empty());
@@ -107,7 +107,7 @@ fn a_fight_goes_on_after_loading() {
 fn saves_from_before_forced_marches_still_open() {
     let s = Sim::new(7, Rivals::Contested);
     let mut old = encode(&s).unwrap();
-    old.truncate(old.len() - 5);
+    old.truncate(old.len() - shops(&s) - 5);
     old[..8].copy_from_slice(BEFORE_HASTE);
     let b = decode(&old).unwrap();
     assert!(b.played == s.played && b.live == s.live && b.toil.forced.is_empty() && b.toil.beaten.is_empty());
@@ -117,7 +117,7 @@ fn saves_from_before_forced_marches_still_open() {
 fn saves_from_before_there_was_war_still_open() {
     let s = Sim::new(7, Rivals::Contested);
     let mut old = encode(&s).unwrap();
-    old.truncate(old.len() - 3);
+    old.truncate(old.len() - shops(&s) - 3);
     old[..8].copy_from_slice(BEFORE_WAR);
     let b = decode(&old).unwrap();
     assert!(b.live == s.live && b.fate.homeless.is_empty() && b.fate.lost.is_empty());
@@ -130,10 +130,21 @@ fn saves_from_before_there_were_bands_still_open() {
     let (cap, m) = (h.captain, h.members[0]);
     s.skills.insert(m, vec![0.0, 0.0, 0.0, 0.0, 0.9]);
     let mut old = encode(&s).unwrap();
-    old.truncate(old.len() - 1);
+    old.truncate(old.len() - shops(&s) - 1);
     old[..8].copy_from_slice(BEFORE_BANDS);
     // Whoever is renowned already joins at once.
     assert!(decode(&old).unwrap().followers(cap) == [m]);
+}
+
+#[test]
+fn saves_from_before_there_were_workshops_still_open() {
+    let s = Sim::new(7, Rivals::Contested);
+    let mut old = encode(&s).unwrap();
+    old.truncate(old.len() - shops(&s));
+    old[..8].copy_from_slice(BEFORE_SHOPS);
+    // The same carpenters, and those who are in a host have what they would have been given.
+    let b = decode(&old).unwrap();
+    assert!(!b.shops.kit.is_empty() && b.shops.carpenters == s.shops.carpenters && b.shops.kit == s.shops.kit);
 }
 
 /// The game was called Warlords before: its lands come along once, and the old ones stay.

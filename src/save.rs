@@ -2,7 +2,8 @@
 use crate::sim::*;
 use std::path::{Path, PathBuf};
 
-pub const MAGIC: &[u8; 8] = b"WARLRD11";
+pub const MAGIC: &[u8; 8] = b"WARLRD12";
+pub const BEFORE_SHOPS: &[u8; 8] = b"WARLRD11";
 pub const BEFORE_BANDS: &[u8; 8] = b"WARLRD10";
 pub const BEFORE_WAR: &[u8; 8] = b"WARLRD09";
 pub const BEFORE_HASTE: &[u8; 8] = b"WARLRD08";
@@ -57,48 +58,52 @@ pub fn decode(b: &[u8]) -> Result<Sim, String> {
     // Older saves have the same layout with the last parts missing: add those empty, then fill them.
     let missing = match b.get(..8) {
         Some(m) if m == MAGIC => 0,
-        Some(m) if m == BEFORE_BANDS => 1,
-        Some(m) if m == BEFORE_WAR => 2,
-        Some(m) if m == BEFORE_HASTE => 3,
-        Some(m) if m == BEFORE_LORDS => 4,
-        Some(m) if m == BEFORE_FOG => 5,
-        Some(m) if m == BEFORE_TRADE => 6,
-        Some(m) if m == BEFORE_SAGA => 7,
-        Some(m) if m == BEFORE_SKILLS => 8,
-        Some(m) if m == BEFORE_CRAFTS => 9,
-        Some(m) if m == BEFORE_WILDLIFE => 10,
+        Some(m) if m == BEFORE_SHOPS => 1,
+        Some(m) if m == BEFORE_BANDS => 2,
+        Some(m) if m == BEFORE_WAR => 3,
+        Some(m) if m == BEFORE_HASTE => 4,
+        Some(m) if m == BEFORE_LORDS => 5,
+        Some(m) if m == BEFORE_FOG => 6,
+        Some(m) if m == BEFORE_TRADE => 7,
+        Some(m) if m == BEFORE_SAGA => 8,
+        Some(m) if m == BEFORE_SKILLS => 9,
+        Some(m) if m == BEFORE_CRAFTS => 10,
+        Some(m) if m == BEFORE_WILDLIFE => 11,
         _ => return Err("this save is from another version of the game".into()),
     };
     let mut v = b[8..].to_vec();
-    if missing > 9 {
+    if missing > 10 {
         v.extend(postcard::to_stdvec(&Wild::default()).map_err(|e| e.to_string())?);
     }
-    if missing > 8 {
+    if missing > 9 {
         v.extend(postcard::to_stdvec(&Craft::default()).map_err(|e| e.to_string())?);
     }
-    if missing > 7 {
+    if missing > 8 {
         v.push(0); // nobody has learned anything
     }
-    if missing > 6 {
+    if missing > 7 {
         v.extend(postcard::to_stdvec(&Saga::default()).map_err(|e| e.to_string())?);
     }
-    if missing > 5 {
+    if missing > 6 {
         v.extend(postcard::to_stdvec(&Market::default()).map_err(|e| e.to_string())?);
     }
-    if missing > 4 {
+    if missing > 5 {
         v.extend(postcard::to_stdvec(&Watch::default()).map_err(|e| e.to_string())?);
     }
-    if missing > 3 {
+    if missing > 4 {
         v.extend(postcard::to_stdvec(&alone()).map_err(|e| e.to_string())?);
     }
-    if missing > 2 {
+    if missing > 3 {
         v.extend(postcard::to_stdvec(&Toil::default()).map_err(|e| e.to_string())?);
     }
-    if missing > 1 {
+    if missing > 2 {
         v.extend(postcard::to_stdvec(&Fate::default()).map_err(|e| e.to_string())?);
     }
-    if missing > 0 {
+    if missing > 1 {
         v.extend(postcard::to_stdvec(&Band::default()).map_err(|e| e.to_string())?);
+    }
+    if missing > 0 {
+        v.extend(postcard::to_stdvec(&Shops::default()).map_err(|e| e.to_string())?);
     }
     let mut s: Sim = postcard::from_bytes(&v).map_err(|e| e.to_string())?;
     if s.played.is_empty() || s.played.iter().any(|&r| r == 0 || r as usize >= REALMS) {
@@ -112,6 +117,9 @@ pub fn decode(b: &[u8]) -> Result<Sim, String> {
     }
     if s.market.stalls.is_empty() {
         s.open_market();
+    }
+    if s.shops.carpenters.is_empty() {
+        s.open_shops();
     }
     if s.world.make_falls() {
         s.settle_fish();

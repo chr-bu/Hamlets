@@ -594,6 +594,9 @@ fn person(ui: &mut egui::Ui, g: &mut Game, id: Pid, next: &mut Option<Sel>) {
     if let Some(m) = s.gear(id).filter(|_| p.dead.is_none() && !s.out_of_sight(g.me, id)) {
         ui.label(format!("Carries a {}.", m.spec().one));
     }
+    if let Some(w) = s.wears(id).filter(|_| p.dead.is_none() && p.host.is_some() && !s.out_of_sight(g.me, id)) {
+        ui.label(format!("Has {w}."));
+    }
     if let Some(d) = s.resting(id).filter(|_| p.dead.is_none()) {
         ui.label(RichText::new(format!("Beaten in battle. Fit to lead again in {}.", if d > 1.0 { "two days" } else { "a day" })).color(DIM));
     }
@@ -719,6 +722,15 @@ fn household(ui: &mut egui::Ui, s: &Sim, v: usize, next: &mut Option<Sel>) {
     let m = &s.market.stalls[v];
     let foreign: Vec<&str> = Good::ALL.into_iter().filter(|&k| k.special() && k != m.craft && s.store(v, k) >= 1.0).map(|k| k.spec().name).collect();
     ui.label(format!("Known for its {}. Silver {:.0}.", m.craft.spec().name, m.silver));
+    let shops = s.shops(v);
+    let bring: Vec<&str> = shops.iter().filter(|&&k| k != Shop::Pots).map(|k| k.spec().gives).collect();
+    let tips = shops.iter().map(|k| k.spec().tip).collect::<Vec<_>>().join("\n");
+    if !bring.is_empty() {
+        ui.label(format!("Its soldiers bring {}.", market::listing(&bring))).on_hover_text(&tips);
+    }
+    if shops.contains(&Shop::Pots) {
+        ui.label("Throws fire pots from its walls.").on_hover_text(&tips);
+    }
     if !foreign.is_empty() {
         ui.label(format!("From elsewhere: {}.", market::listing(&foreign)));
     }
@@ -1092,6 +1104,10 @@ fn host(ui: &mut egui::Ui, g: &mut Game, h: u32, next: &mut Option<Sel>) {
     ui.label(RichText::new(format!("{}'s host", g.sim.p(host.captain).name)).heading().color(GOLD));
     ui.label(host.describe(&g.sim));
     ui.label(format!("{}, {:.0} food", arms(&g.sim, &host), host.food));
+    let salve = g.sim.salve(&host);
+    if salve > 0.0 {
+        ui.label(format!("Honey salve heals {salve:.0} health a day")).on_hover_text(Shop::Salve.spec().tip);
+    }
     ui.add_space(4.0);
     ui.label(RichText::new(format!("What {} has learned", g.sim.p(host.captain).name)).color(DIM));
     for k in Knack::ALL {
@@ -1112,7 +1128,8 @@ fn host(ui: &mut egui::Ui, g: &mut Game, h: u32, next: &mut Option<Sel>) {
                     *next = Some(Sel::Person(p));
                 }
                 let role = if q.captain { "captain".into() } else { format!("{}, {}", g.sim.grade(p), q.job.title()) };
-                let with = g.sim.gear(p).map_or(String::new(), |m| format!(", with a {}", m.spec().one));
+                let has: Vec<String> = g.sim.gear(p).map(|m| format!("a {}", m.spec().one)).into_iter().chain(g.sim.wears(p)).collect();
+                let with = if has.is_empty() { String::new() } else { format!(", with {}", has.join(", ")) };
                 ui.label(RichText::new(format!("{role} from {}{with}", g.sim.villages[q.village as usize].name)).small().color(DIM));
             });
         }

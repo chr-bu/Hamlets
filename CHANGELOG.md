@@ -7,12 +7,20 @@ What has changed in each release of Hamlets, newest first. The downloads are on 
 
 ### Added
 - Renowned soldiers join their captain's retinue. They come along when that captain is called up again, and up to five of them sail with each captain to a new island, with their families. The retinue page lists them.
-- Seasoned and renowned soldiers wear chain mail and a helmet in the field. It is only for show. Other followers go bareheaded now.
+- Soldiers bring what their village makes, and keep it for life. The village's page tells what that is, and you can see it beside the smithy and on the soldiers:
+  - villages known for furs give leather armour, which takes a tenth off every blow and arrow;
+  - villages with an iron mine give chain mail, which takes off a fifth;
+  - villages known for cloth give padded jackets, good against arrows and stones but little help against blows;
+  - the villages with the most woodland give shields, which stop one arrow or stone in three;
+  - villages known for honey give salve, so that the wounded in a host recover on the way and not only at home.
+- Walled villages known for pottery throw fire pots at whoever beats on their gates. They burst, and hurt those who stand near as well.
+- Seasoned and renowned soldiers wear chain mail wherever they are from, and a helmet that shows how far they have come. Other followers go bareheaded now.
 
 ### Changed
 - In *War* the other lords now play to win. They no longer stop at half the land, stay at home in winter or rest for long after a conquest. Whoever wins two villages in three first has won the land: if that is one of them, all is lost for you. The Chronicle warns you when one of them holds half, and the scales tell you who is ahead.
 - When a new captain is named, seasoned and renowned soldiers at home are first in line, and they already know something of battle and marching. The same goes for whoever takes up the banner of a fallen captain.
 - Weapons go to the captain first, and then to the most experienced. Archers get bows and swordsmen swords, as far as there are any, and who has the wrong one swaps it at the smithy.
+- Only soldiers from villages that make shields carry one now. Before, everybody without a bow had one, but only for show.
 - Lands saved with this version do not open in earlier ones.
 
 ## 0.1.14 (2026-12-31)

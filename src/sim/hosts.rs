@@ -255,6 +255,7 @@ impl Sim {
         p.host = Some(host);
         p.task = Task { kind: Kind::March, doing: true, t: 1.0, r: 0 };
         self.host_mut(host).unwrap().members.push(id);
+        self.outfit(id);
         self.swear(id);
     }
 
@@ -725,6 +726,7 @@ impl Sim {
     }
 
     fn host_second(&mut self, id: u32) {
+        self.tend_wounds(id);
         let Some(h) = self.host(id) else { return };
         let (realm, posture, order, cap, pos) = (h.realm, h.posture, h.order, h.captain, h.pos);
         let (size, might) = (h.size() as f32, self.might(h));
@@ -1062,6 +1064,7 @@ impl Sim {
         }
         for (t, dmg) in hits {
             if self.p(t).host == Some(foe) {
+                let dmg = self.blunted(t, dmg);
                 self.hurt(t, dmg, fierce);
             }
         }

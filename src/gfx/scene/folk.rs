@@ -21,6 +21,16 @@ pub(super) fn rams(pic: &mut View, d: &Decor) -> Vec<(u32, Vec2)> {
     crew
 }
 
+/// What somebody in a host wears over their clothes.
+fn coat(s: &Sim, id: u32) -> M {
+    match s.armour(id) {
+        Some(Shop::Mail) => M::Mail,
+        Some(Shop::Leather) => M::Jerkin,
+        Some(Shop::Padding) => M::Padded,
+        _ => M::Tabard,
+    }
+}
+
 /// Everybody who is out of doors.
 pub(super) fn people(pic: &mut View, d: &mut Decor, crew: &[(u32, Vec2)]) {
     let (s, x, eye, t, dt, day, hour) = (pic.s, pic.x, pic.eye, pic.t, pic.dt, pic.s.day, pic.s.hour());
@@ -97,7 +107,7 @@ pub(super) fn people(pic: &mut View, d: &mut Decor, crew: &[(u32, Vec2)]) {
             } else if host.is_some() {
                 let mut j = i;
                 j.c2 = realm;
-                pic.put(if s.mailed(id) { M::Mail } else { M::Tabard }, j);
+                pic.put(coat(s, id), j);
             }
             continue;
         }
@@ -111,13 +121,11 @@ pub(super) fn people(pic: &mut View, d: &mut Decor, crew: &[(u32, Vec2)]) {
             add(M::Beard, under);
         }
         if host.is_some() {
-            // Mail and a helmet are for seasoned soldiers.
-            let old = s.mailed(id);
+            // A helmet is for seasoned soldiers, and shows how far they have come.
+            let old = s.standing(id) >= 2;
+            add(coat(s, id), realm);
             if old {
-                add(M::Mail, realm);
                 add(M::Helm, realm);
-            } else {
-                add(M::Tabard, realm);
             }
             if p.captain {
                 add(M::Cape, realm);
@@ -134,9 +142,11 @@ pub(super) fn people(pic: &mut View, d: &mut Decor, crew: &[(u32, Vec2)]) {
                     Some(Make::Bows) => add(M::Bow, realm),
                     g => {
                         add(if g == Some(Make::Swords) { M::Sword } else { M::Spear }, realm);
-                        add(M::Shield, realm);
                     }
                 }
+            }
+            if s.shielded_by_hand(id) && ram.is_none() {
+                add(M::Shield, realm);
             }
             continue;
         }

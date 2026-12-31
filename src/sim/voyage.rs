@@ -42,6 +42,7 @@ pub struct Saga {
 pub(super) struct Mate {
     p: Person,
     skills: Option<Vec<f32>>,
+    kit: Option<Vec<Shop>>,
     captain: bool,
 }
 pub struct Crew {
@@ -220,7 +221,7 @@ impl Sim {
             aboard.extend(&who);
             // Two captains who are married share a house, whoever of them comes first.
             let with = self.p(c).spouse.and_then(|s| families.iter().position(|f: &Vec<Mate>| f.iter().any(|m| m.p.id == s)));
-            let l: Vec<Mate> = who.into_iter().map(|i| Mate { p: self.p(i).clone(), skills: self.skills.get(&i).cloned(), captain: go.contains(&i) }).collect();
+            let l: Vec<Mate> = who.into_iter().map(|i| Mate { p: self.p(i).clone(), skills: self.skills.get(&i).cloned(), kit: self.shops.kit.get(&i).cloned(), captain: go.contains(&i) }).collect();
             match with {
                 Some(k) => families[k].extend(l),
                 None if !l.is_empty() => families.push(l),
@@ -255,6 +256,9 @@ impl Sim {
                 p.remember(day, format!("Left the land of {isle}, and came ashore at {vn}."));
                 if let Some(s) = &m.skills {
                     self.skills.insert(id, s.clone());
+                }
+                if let Some(k) = &m.kit {
+                    self.shops.kit.insert(id, k.clone());
                 }
                 if m.captain {
                     self.saga.waiting.push(id);

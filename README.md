@@ -86,7 +86,21 @@ Followers learn too, and keep it for life, also when they go home to their field
 
 They go from green to practised, seasoned and renowned. The host's panel shows it beside each name, and a captain's box tells how many are seasoned. When a village is asked for soldiers the veterans come first, and at home they make it harder to take. Seasoned ones at home are first in line when a captain is named, and start out knowing something of battle and marching. They also get their weapons first, bows for archers and swords for the others.
 
-Seasoned soldiers wear mail and a helmet in the field, only for show. Whoever becomes renowned joins the retinue of the captain they follow. They come when that captain is called, and up to five sail along to a new island with their families. The other lords' soldiers learn at half the speed.
+Seasoned soldiers wear mail wherever they are from, and a helmet that shows how far they have come. Whoever becomes renowned joins the retinue of the captain they follow. They come when that captain is called, and up to five sail along to a new island with their families. The other lords' soldiers learn at half the speed.
+
+### What they bring from home
+
+Soldiers bring what their village makes when they first follow a captain, and keep it for life. The village's page tells what it is, and it stands beside the smithy. So it matters where you ask for soldiers, and a mixed host is often a good one.
+
+| Village | Its soldiers bring | What it does |
+| --- | --- | --- |
+| known for furs | leather armour | a tenth less harm |
+| with an iron mine | chain mail | a fifth less harm |
+| known for cloth | padded jackets | a fifth less harm from arrows and stones, a twentieth from blows |
+| with the most woodland | shields | stop one arrow or stone in three, but not for archers |
+| known for honey | salve | the wounded in the host recover on the way; up to three people with salve make it quicker |
+
+Villages known for pottery keep theirs at home: once walled, they throw fire pots at whoever beats on the gates. The other lords' villages do all this too.
 
 ## Smithies and walls
 
@@ -124,6 +138,7 @@ Send a captain to one of your own villages and choose *Put the smithy to work*. 
 - `src/sim/watch.rs`: the fog of war and spies
 - `src/sim/news.rs`: what there is to tell, and who has heard of it
 - `src/sim/voyage.rs`: the retinue, sailing on to a new island, peace and the roll of honour
+- `src/sim/shops.rs`: what soldiers bring from their village. A new kind is a row in `Shop::spec`
 - `src/sim/craft.rs`: ploughs, bows and swords, iron mines, missiles, walls and sieges. A new weapon is a row in `Make::spec`, a new missile a row in `Missile::spec`
 - `src/gfx/`: models, shaders and the renderer. `src/gfx/scene/` finds what is in the picture: light, land, animals, people
 - `src/ui.rs`, `src/app.rs`, `src/game.rs`, `src/audio.rs`: interface, window, play, sound

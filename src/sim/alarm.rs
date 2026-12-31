@@ -242,7 +242,7 @@ impl Sim {
         if !t.shut() {
             return n;
         }
-        n * 1.3 + self.watch_size(v) as f32 * 1.4 * t.wall.as_ref().map_or(0.0, |w| w.gate)
+        n * 1.3 + self.watch_size(v) as f32 * if self.shops(v).contains(&Shop::Pots) { 2.1 } else { 1.4 } * t.wall.as_ref().map_or(0.0, |w| w.gate)
     }
 
     /// The gate a host is beating on, and the way out from it.

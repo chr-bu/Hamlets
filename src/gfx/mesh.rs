@@ -62,7 +62,8 @@ models!(
     Grave, Fence, Tent, Bench, Crop, Stook, Rock, Pole,
     OakTiny, BirchTiny, Bush,
     Hind, Boar, Fox, Wolf, Bear, Hare, Hen, Duck, Heron, Eagle, Gull, Fish, Seal, Dolphin, Whale, Arrow,
-    Sword, Pick, Plough, Rack, RackBow, RackSword, Mine, Poles, Wall, Pier, Tower, Gate, Leaf, Monument, Statue, Ram, Block, Mail, Helm
+    Sword, Pick, Plough, Rack, RackBow, RackSword, Mine, Poles, Wall, Pier, Tower, Gate, Leaf, Monument, Statue, Ram, Block, Mail, Helm,
+    Jerkin, Padded, FirePot, WareLeather, WareMail, WarePadded, WareShield, WareSalve, WarePots
 );
 
 #[derive(Default)]
@@ -500,6 +501,23 @@ fn crop(b: &mut B) {
     }
 }
 
+/// The colours of their lord over somebody's armour, before and behind.
+fn strip(b: &mut B) {
+    b.on(BODY, C2);
+    for z in [1.0f32, -1.0] {
+        b.bx(vec3(0.0, 0.735, 0.180 * z), vec3(0.082, 0.145, 0.010), WHITE);
+        b.boxr(vec3(0.0, 0.43, 0.212 * z), vec3(0.082, 0.165, 0.010), Mat3::from_rotation_x(-0.19 * z), NAT);
+    }
+}
+/// A cross of wood to hang a coat on.
+fn stand(b: &mut B) {
+    b.on(BODY, OWN).bx(vec3(0.0, 0.75, 0.0), vec3(0.045, 0.75, 0.045), WOOD);
+    b.bx(vec3(0.0, 1.28, 0.0), vec3(0.4, 0.035, 0.035), WOOD);
+    for r in [vec3(0.36, 0.035, 0.05), vec3(0.05, 0.035, 0.36)] {
+        b.bx(vec3(0.0, 0.035, 0.0), r, DARK);
+    }
+}
+
 pub fn build(m: M) -> B {
     let mut o = B::default();
     let b = &mut o;
@@ -533,12 +551,7 @@ pub fn build(m: M) -> B {
                 let c = if k % 2 == 0 { dark } else { light };
                 b.tube(vec3(0.0, a, 0.0), vec3(0.0, z, 0.0), wide(a) + 0.003, wide(z), 9, shade(c, 0.85), c);
             }
-            // The colours of their lord, before and behind.
-            b.on(BODY, C2);
-            for z in [1.0f32, -1.0] {
-                b.bx(vec3(0.0, 0.735, 0.166 * z), vec3(0.082, 0.145, 0.010), WHITE);
-                b.boxr(vec3(0.0, 0.43, 0.203 * z), vec3(0.082, 0.165, 0.010), Mat3::from_rotation_x(-0.19 * z), NAT);
-            }
+            strip(b);
             for (part, x) in [(ARM_L, 0.18f32), (ARM_R, -0.18)] {
                 b.on(part, OWN);
                 for k in 0..12 {
@@ -556,6 +569,135 @@ pub fn build(m: M) -> B {
             b.tube(vec3(0.0, 1.09, 0.0), vec3(0.0, 1.18, 0.0), 0.138, 0.105, 10, [128, 134, 142], [146, 152, 160]);
             b.tube(vec3(0.0, 1.18, 0.0), vec3(0.0, 1.25, 0.0), 0.105, 0.015, 10, [146, 152, 160], [166, 172, 180]);
             b.bx(vec3(0.0, 1.03, 0.132), vec3(0.014, 0.05, 0.01), IRON);
+        }
+        // Brown leather with a belt and rows of studs, and caps on the shoulders.
+        M::Jerkin => {
+            let (dark, light) = ([92, 58, 34], [128, 84, 50]);
+            b.on(BODY, OWN).tube(vec3(0.0, 0.38, 0.0), vec3(0.0, 0.58, 0.0), 0.212, 0.175, 9, dark, light);
+            b.tube(vec3(0.0, 0.58, 0.0), vec3(0.0, 0.885, 0.0), 0.175, 0.16, 9, light, [142, 96, 58]);
+            b.tube(vec3(0.0, 0.565, 0.0), vec3(0.0, 0.605, 0.0), 0.186, 0.186, 9, [52, 34, 22], [62, 42, 28]);
+            for y in [0.47f32, 0.67, 0.75, 0.83] {
+                for k in 0..10 {
+                    let a = (k as f32 + 0.5) * 0.6283;
+                    let r = if y < 0.58 { lerp(0.212, 0.175, (y - 0.38) / 0.2) } else { lerp(0.175, 0.16, (y - 0.58) / 0.3) };
+                    b.blob(vec3(a.sin() * r, y, a.cos() * r), Vec3::splat(0.012), 0.0, 0, 0, [176, 168, 150], [200, 192, 172]);
+                }
+            }
+            strip(b);
+            for (part, x) in [(ARM_L, 0.18f32), (ARM_R, -0.18)] {
+                b.on(part, OWN).tube(vec3(x * 1.06, 0.75, 0.0), vec3(x, 0.89, 0.0), 0.08, 0.07, 7, dark, light);
+            }
+        }
+        // Thick quilted cloth, sewn in upright folds.
+        M::Padded => {
+            let (seam, fold) = ([168, 150, 118], [222, 208, 178]);
+            b.on(BODY, OWN);
+            let n = 14;
+            let ring = |y: f32, r: f32, k: i32| {
+                let a = k as f32 * std::f32::consts::TAU / (2 * n) as f32;
+                let r = if k % 2 == 0 { r - 0.012 } else { r + 0.008 };
+                vec3(a.sin() * r, y, a.cos() * r)
+            };
+            for (y0, r0, y1, r1) in [(0.33f32, 0.232f32, 0.58f32, 0.186f32), (0.58, 0.186, 0.885, 0.168)] {
+                for k in 0..2 * n {
+                    b.poly(&[ring(y0, r0, k), ring(y0, r0, k + 1), ring(y1, r1, k + 1), ring(y1, r1, k)], if k % 2 == 0 { fold } else { seam });
+                }
+            }
+            strip(b);
+            for (part, x) in [(ARM_L, 0.18f32), (ARM_R, -0.18)] {
+                b.on(part, OWN);
+                for k in 0..5 {
+                    let at = |k: f32| vec3(x * lerp(1.15, 1.0, k / 5.0), lerp(0.58, 0.88, k / 5.0), 0.0);
+                    b.tube(at(k as f32), at(k as f32 + 0.8), 0.076, 0.079, 7, seam, fold);
+                    b.tube(at(k as f32 + 0.8), at(k as f32 + 1.0), 0.07, 0.07, 7, seam, seam);
+                }
+            }
+        }
+        M::FirePot => {
+            b.on(BODY, OWN).blob(Vec3::ZERO, vec3(0.13, 0.13, 0.13), 0.0, 1, 0, [128, 66, 40], [176, 100, 62]);
+            b.tube(vec3(0.0, 0.1, 0.0), vec3(0.0, 0.18, 0.0), 0.06, 0.07, 7, [128, 66, 40], [255, 170, 70]);
+        }
+        // What the village is known for, laid out beside the smithy.
+        M::WareLeather => {
+            // A hide stretched on a frame.
+            b.on(BODY, OWN);
+            for s in [-1.0f32, 1.0] {
+                b.bx(vec3(s * 0.75, 0.85, 0.0), vec3(0.045, 0.85, 0.045), WOOD);
+                b.bx(vec3(s * 0.75, 0.04, 0.0), vec3(0.05, 0.04, 0.32), DARK);
+            }
+            for y in [0.3f32, 1.62] {
+                b.bx(vec3(0.0, y, 0.0), vec3(0.8, 0.04, 0.04), WOOD);
+            }
+            let hide = [(-0.5f32, 0.42f32), (-0.12, 0.5), (0.14, 0.5), (0.52, 0.42), (0.44, 0.8), (0.42, 1.1), (0.56, 1.48), (0.16, 1.4), (-0.14, 1.4), (-0.54, 1.5), (-0.42, 1.1), (-0.44, 0.8)];
+            let q: Vec<Vec3> = hide.iter().map(|p| vec3(p.0, p.1, 0.015)).collect();
+            let mid = vec3(0.0, 0.95, 0.03);
+            for k in 0..q.len() {
+                let n = q[(k + 1) % q.len()];
+                b.poly(&[mid, q[k], n], [172, 118, 72]);
+                b.poly(&[mid - Vec3::Z * 0.03, n - Vec3::Z * 0.02, q[k] - Vec3::Z * 0.02], [140, 94, 58]);
+            }
+            for (x, y) in [(-0.5f32, 0.42f32), (0.52, 0.42), (0.56, 1.48), (-0.54, 1.5)] {
+                b.tube(vec3(x, y, 0.01), vec3(x.signum() * 0.74, if y < 1.0 { 0.32 } else { 1.6 }, 0.0), 0.01, 0.01, 3, STRAW, STRAW);
+            }
+        }
+        M::WareMail => {
+            stand(b);
+            for k in 0..16 {
+                let y = |k: i32| 0.5 + k as f32 * 0.055;
+                let c = if k % 2 == 0 { [84, 89, 96] } else { [122, 128, 136] };
+                b.tube(vec3(0.0, y(k), 0.0), vec3(0.0, y(k + 1), 0.0), 0.29 - k as f32 * 0.004, 0.285 - k as f32 * 0.004, 9, shade(c, 0.85), c);
+            }
+            for s in [-1.0f32, 1.0] {
+                b.tube(vec3(s * 0.52, 1.12, 0.0), vec3(s * 0.2, 1.3, 0.0), 0.1, 0.12, 7, [84, 89, 96], [122, 128, 136]);
+            }
+        }
+        M::WarePadded => {
+            stand(b);
+            for k in 0..12 {
+                let a = k as f32 * 0.5236;
+                let p = |y: f32, r: f32| vec3(a.sin() * r, y, a.cos() * r);
+                b.tube(p(0.5, 0.27), p(1.36, 0.19), 0.075, 0.06, 5, [186, 168, 134], [226, 212, 184]);
+            }
+            for s in [-1.0f32, 1.0] {
+                b.tube(vec3(s * 0.52, 1.1, 0.0), vec3(s * 0.2, 1.3, 0.0), 0.1, 0.12, 7, [186, 168, 134], [226, 212, 184]);
+            }
+        }
+        M::WareShield => {
+            b.on(BODY, OWN).bx(vec3(0.0, 0.62, -0.12), vec3(0.95, 0.04, 0.04), WOOD);
+            for s in [-1.0f32, 1.0] {
+                b.bx(vec3(s * 0.85, 0.32, -0.12), vec3(0.045, 0.32, 0.045), DARK);
+            }
+            for (k, x) in [-0.6f32, 0.0, 0.6].into_iter().enumerate() {
+                let (lo, hi) = (vec3(x, 0.4, 0.12), vec3(x, 0.415, 0.165));
+                b.on(BODY, if k == 1 { C2 } else { OWN }).tube(lo, hi, 0.31, 0.3, 12, if k == 1 { NAT } else { WOOD }, if k == 1 { WHITE } else { [176, 128, 82] });
+                b.on(BODY, OWN).tube(hi, hi + vec3(0.0, 0.018, 0.05), 0.075, 0.04, 7, IRON, IRON);
+            }
+        }
+        M::WareSalve => {
+            // Two straw hives on a bench, and a jar.
+            b.on(BODY, OWN).bx(vec3(0.0, 0.42, 0.0), vec3(0.85, 0.04, 0.28), WOOD);
+            for s in [-1.0f32, 1.0] {
+                b.bx(vec3(s * 0.7, 0.2, 0.0), vec3(0.05, 0.2, 0.22), DARK);
+            }
+            for x in [-0.5f32, 0.08] {
+                for (k, r) in [0.24f32, 0.255, 0.25, 0.225, 0.18, 0.11].into_iter().enumerate() {
+                    let y = 0.46 + k as f32 * 0.075;
+                    b.tube(vec3(x, y, 0.0), vec3(x, y + 0.075, 0.0), r, r * 0.93, 9, shade(STRAW, 0.72), STRAW);
+                }
+                b.blob(vec3(x, 0.5, 0.245), vec3(0.05, 0.035, 0.02), 0.0, 0, 0, DARK, DARK);
+            }
+            b.tube(vec3(0.58, 0.46, 0.05), vec3(0.58, 0.66, 0.05), 0.09, 0.08, 8, [196, 128, 40], [236, 172, 62]);
+            b.tube(vec3(0.58, 0.66, 0.05), vec3(0.58, 0.70, 0.05), 0.095, 0.09, 8, STRAW, STRAW);
+        }
+        M::WarePots => {
+            b.on(BODY, OWN).bx(vec3(0.0, 0.34, -0.12), vec3(0.85, 0.035, 0.2), WOOD);
+            for s in [-1.0f32, 1.0] {
+                b.bx(vec3(s * 0.72, 0.17, -0.12), vec3(0.05, 0.17, 0.17), DARK);
+            }
+            for (x, y, z, r) in [(-0.6f32, 0.37f32, -0.12f32, 0.15f32), (-0.2, 0.37, -0.12, 0.17), (0.24, 0.37, -0.12, 0.14), (0.6, 0.37, -0.12, 0.17), (-0.4, 0.0, 0.32, 0.21), (0.12, 0.0, 0.36, 0.18), (0.55, 0.0, 0.3, 0.22)] {
+                b.blob(vec3(x, y + r * 0.95, z), Vec3::splat(r), 0.0, 1, 0, [128, 66, 40], [184, 106, 66]);
+                b.tube(vec3(x, y + r * 1.75, z), vec3(x, y + r * 2.15, z), r * 0.5, r * 0.62, 8, [128, 66, 40], [196, 120, 78]);
+            }
         }
         M::Cape => {
             b.on(FLAG, C2);
