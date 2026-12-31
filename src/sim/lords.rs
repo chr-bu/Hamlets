@@ -91,7 +91,7 @@ impl Sim {
             });
             if won {
                 // Time to settle in. The first villages of a young land are taken in one go.
-                lord.rest = self.ticks + if self.holdings(realm) < 4 { 2_400 } else { 9_000 };
+                lord.rest = self.ticks + if self.holdings(realm) < 4 || self.deadly() { 2_400 } else { 9_000 };
             }
             self.lords[realm as usize] = lord;
         }
@@ -156,13 +156,11 @@ impl Sim {
         }
         // A few things at a time, and a rest in between.
         // Content with a third of the land: nobody swallows it whole, and there is always a way back.
-        // In a war they want half of it, and a last hamlet is worth a campaign to those who have even that.
-        // Nor does anybody set out in winter.
-        let share = if self.deadly() { self.villages.len() / 2 } else { self.villages.len() / 3 };
-        let full = own.len() >= share + nat.busy;
-        let room = if self.season() == Season::Winter || full && !self.deadly() { 0 } else if full { 1 } else { 1 + own.len() / 4 + nat.busy };
+        // Nor does anybody set out in winter. In a war they go on, summer and winter, until one of them has won.
+        let stop = if self.deadly() { self.victor().is_some() } else { self.season() == Season::Winter || own.len() >= self.villages.len() / 3 + nat.busy };
+        let room = if stop { 0 } else { 1 + own.len() / 4 + nat.busy };
         while !ready.is_empty() && now >= lord.rest && lord.plans.iter().filter(|p| matches!(p.aim, Aim::Win(_))).count() < room {
-            let Some(c) = self.choose(realm, lord, &ready, &nat, full) else { break };
+            let Some(c) = self.choose(realm, lord, &ready, &nat) else { break };
             ready.retain(|h| !c.hosts.contains(h));
             if let (Aim::Win(v), true) = (c.aim, c.hosts.len() > 1) {
                 let to = self.villages[v].realm;
@@ -321,7 +319,7 @@ impl Sim {
         (if self.stands(v) { f32::INFINITY } else { self.guard_might(v) + hosts }, self.storm(v) + hosts)
     }
 
-    fn choose(&self, realm: u8, lord: &Lord, ready: &[u32], nat: &Nature, full: bool) -> Option<Campaign> {
+    fn choose(&self, realm: u8, lord: &Lord, ready: &[u32], nat: &Nature) -> Option<Campaign> {
         let total: usize = self.villages.len();
         let mut best: Option<(f32, Campaign)> = None;
         for v in 0..total {
@@ -331,7 +329,7 @@ impl Sim {
             }
             // Nobody takes a player's last village, except in a war: you cannot lose.
             let last = self.plays(vil.realm) && self.holdings(vil.realm) <= 1;
-            if last && !self.deadly() || full && !last {
+            if last && !self.deadly() {
                 continue;
             }
             // One that has just been fought over is not worth another fight yet.
@@ -391,7 +389,9 @@ impl Sim {
                 best = Some((score, Campaign { aim: Aim::Win(v), hosts, rally, stage, time: 0.0, quiet: 0.0 }));
             }
         }
-        best.filter(|b| b.0 > 0.0).map(|b| b.1)
+        // In a war a poor target is better than none.
+        let least = if self.deadly() { -90.0 } else { 0.0 };
+        best.filter(|b| b.0 > least).map(|b| b.1)
     }
 
     // ----------------------------------------------------------------- tactics

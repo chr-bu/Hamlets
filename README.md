@@ -44,7 +44,9 @@ There is no hurry: a land takes several years. A gentle captain wins a village i
 
 ## War
 
-In *Alone*, *Neighbours* and *Rivals* you cannot lose: nobody takes your last village. In *War* they do. From the second year on a last hamlet is what the other lords want most, so do not sit still: walls, a host at home and a second village are the best protection. If it falls while you have a host in the field, you have two days to win another. Your own people never rise in the last village you have.
+In *Alone*, *Neighbours* and *Rivals* you cannot lose: the other lords are content with a third of the land, and nobody takes your last village. In *War* they play to win, summer and winter. All is lost for you when one of them has two villages in three, or when your last hamlet falls. The Chronicle warns you when a lord holds half the land, and the scales at the top tell who is ahead. So do not only look after your own: whoever is winning has to be stopped.
+
+From the second year on a last hamlet is what they want most. Walls, a host at home and a second village are the best protection. If it falls while you have a host in the field, you have two days to win another. Your own people never rise in the last village you have.
 
 ## Houses
 

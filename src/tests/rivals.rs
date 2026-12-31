@@ -264,3 +264,34 @@ fn the_other_lords_come_for_the_last_hamlet() {
     println!("lost after {years:?} years");
     assert!(years.iter().any(|y| y.is_some_and(|y| y > 1.0)), "{years:?}");
 }
+
+/// Macbeth gets this many villages, the player two, and nobody has the rest.
+fn sway(rivals: Rivals, theirs: usize) -> Sim {
+    let mut s = Sim::new(7, rivals);
+    let home = s.villages.iter().position(|v| v.realm == PLAYER).unwrap();
+    let mut left = theirs;
+    let second = (home + 1) % s.villages.len();
+    for v in (0..s.villages.len()).filter(|&v| v != home) {
+        let realm = if v == second { PLAYER } else if left > 0 { left -= 1; 2 } else { 0 };
+        s.villages[v].realm = realm;
+        s.villages[v].hearts = [20.0; REALMS];
+        s.villages[v].hearts[realm as usize] = 80.0;
+    }
+    s
+}
+
+#[test]
+fn another_lord_can_win_a_war() {
+    let n = Sim::new(7, Rivals::War).villages.len();
+    let need = (n * 2).div_ceil(3);
+    let mut s = sway(Rivals::War, need);
+    run(&mut s, 2);
+    assert!(s.victor() == Some(2) && s.lost(PLAYER) && s.holdings(PLAYER) == 0 && s.captains(PLAYER) == 0);
+    assert!(told(&s, "All is lost. Most of the land looks to Macbeth"));
+    // One short of it is not enough, and among rivals it does not count.
+    for (rivals, k) in [(Rivals::War, need - 1), (Rivals::Contested, need)] {
+        let mut s = sway(rivals, k);
+        run(&mut s, 2);
+        assert!(!s.lost(PLAYER) && s.holdings(PLAYER) == 2);
+    }
+}

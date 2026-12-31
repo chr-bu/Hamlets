@@ -710,6 +710,7 @@ impl Sim {
             self.whisper(What::Rule, c, Some(by), realm, format!("The people of {n} are sullen. They may rise if no captain stays with them."));
         }
         self.warn_of_the_end(old);
+        self.warn_of_a_victor(realm);
         self.buildings_dirty = true;
     }
 

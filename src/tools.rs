@@ -305,7 +305,7 @@ pub fn simulate(seed: u32, years: f32) {
             won_at = Some(s.day / sim::YEAR);
         }
         if s.lost(s.first()) {
-            println!("ALL IS LOST after {:.2} years", s.day / sim::YEAR);
+            println!("ALL IS LOST after {:.2} years, victor {:?}", s.day / sim::YEAR, s.victor());
             break;
         }
         for (_, how) in s.wild.fates.drain(..) {

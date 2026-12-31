@@ -5,7 +5,8 @@ What has changed in each release of Hamlets, newest first. The downloads are on 
 
 ## Unreleased
 
-Nothing yet.
+### Changed
+- In *War* the other lords now play to win. They no longer stop at half the land, stay at home in winter or rest for long after a conquest. Whoever wins two villages in three first has won the land: if that is one of them, all is lost for you. The Chronicle warns you when one of them holds half, and the scales tell you who is ahead.
 
 ## 0.1.14 (2026-12-31)
 

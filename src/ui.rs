@@ -186,7 +186,10 @@ fn fallen(ctx: &egui::Context, g: &mut Game) {
                 ui.label(RichText::new("All is lost").size(38.0).color(GOLD));
                 let years = g.sim.day / YEAR;
                 let time = if years < 1.0 { "less than a year".to_string() } else { format!("{} year{}", years as u32, if years < 2.0 { "" } else { "s" }) };
-                ui.label(format!("Your last hamlet has fallen, after {time} on this land. The people go on without you."));
+                ui.label(match g.sim.victor() {
+                    Some(w) if w != g.me => format!("Most of the land looks to {}, after {time}. The people go on without you.", g.sim.lord_name(w)),
+                    _ => format!("Your last hamlet has fallen, after {time} on this land. The people go on without you."),
+                });
                 ui.add_space(12.0);
                 let big = |ui: &mut egui::Ui, t: &str| ui.add_sized([340.0, 40.0], egui::Button::new(RichText::new(t).size(20.0))).clicked();
                 if isles == 0 {
@@ -461,7 +464,12 @@ fn balance(ui: &mut egui::Ui, g: &Game) {
         p.rect_filled(Rect::from_center_size(pan + vec2(0.0, 2.0), vec2(38.0, 4.0)), 2.0, GOLD);
         p.text(pan + vec2(0.0, -10.0), Align2::CENTER_CENTER, k.to_string(), FontId::proportional(19.0), col.lerp_to_gamma(Color32::WHITE, 0.35));
     }
-    resp.on_hover_text(format!("{mine} of {n} villages look to you. At {need} you can sail on, or make peace."));
+    let mut tip = format!("{mine} of {n} villages look to you. At {need} you can sail on, or make peace.");
+    if g.sim.deadly() {
+        let first = (1..REALMS as u8).filter(|&r| r != g.me).max_by_key(|&r| g.sim.holdings(r)).unwrap();
+        tip += &format!(" {} has {}, and wins the land at {need}.", g.sim.lord_name(first), g.sim.holdings(first));
+    }
+    resp.on_hover_text(tip);
 }
 
 fn card(ctx: &egui::Context, g: &mut Game) {
@@ -1481,7 +1489,7 @@ fn help(ctx: &egui::Context, g: &mut Game) {
             ui.label(RichText::new("Welcome").size(34.0).color(GOLD));
             ui.label("One village looks to you, and a captain is waiting by the fire. Everyone you see has a name, a family and work to do.");
             ui.label("Choose your captain below, then right-click another village to send them there. Win two villages in three and you can sail on to another land with your captains, or stay in peace.");
-            ui.label(if g.sim.deadly() { "This is war: the other lords will take your last hamlet if they can, and then all is lost." } else { "There is no hurry, and you cannot lose." });
+            ui.label(if g.sim.deadly() { "This is war: if another lord wins two villages in three before you do, or takes your last hamlet, all is lost." } else { "There is no hurry, and you cannot lose." });
             ui.add_space(8.0);
             egui::Grid::new("keys").num_columns(2).spacing([24.0, 5.0]).show(ui, |ui| {
                 for (k, t) in KEYS {
@@ -1503,7 +1511,7 @@ const RIVALS: [(Rivals, &str, &str); 4] = [
     (Rivals::None, "Alone", "No other lords. Every village is free to choose you."),
     (Rivals::Neighbourly, "Neighbours", "Three other lords, who only court free villages."),
     (Rivals::Contested, "Rivals", "Three other lords with plans of their own. They join forces, march on your villages and come to the aid of theirs. You only see their hosts near your own people."),
-    (Rivals::War, "War", "Like Rivals, but nobody spares your last hamlet. This one can be lost."),
+    (Rivals::War, "War", "The other lords want the whole land, and do not stop until one of you has won it. This one can be lost."),
 ];
 fn rivals(ui: &mut egui::Ui, g: &mut Game) {
     for (r, n, t) in RIVALS {
