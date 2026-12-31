@@ -74,7 +74,7 @@ fn a_spy_walks_there_joins_a_host_and_comes_home() {
     s.villages[home].wares = 90.0;
     let id = s.send_spy(v).unwrap();
     assert!(s.villages[home].wares == 50.0 && s.spy(id).is_some() && s.doing(PLAYER, id).starts_with("On the road"));
-    s.watch.spies[0].craft = 1.0; // hard to find out: this is about the walking
+    s.watch.spies[0].craft = 1.6; // better than anybody can be, and never found out: this is about the walking
     let there = (0..480).find(|_| {
         run(&mut s, 1);
         s.watch.spies[0].there
