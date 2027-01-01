@@ -91,3 +91,27 @@ fn a_gravestone_tells_who_lies_there() {
     let beside = g.project(g.on_ground(g.goal.at + vec2(0.0, 14.0))).unwrap();
     assert!(!dead.iter().any(|&p| g.pick(beside) == Sel::Person(p)));
 }
+
+#[test]
+fn the_dead_get_a_place_even_if_it_is_among_the_sheep() {
+    let mut s = Sim::new(7, Rivals::None);
+    let v = s.villages.iter().position(|v| v.realm == PLAYER).unwrap();
+    let dead: Vec<Pid> = s.villages[v].folk.iter().copied().take(45).collect();
+    s.die(dead[0], "of a fever", End::Died);
+    let yard = s.villages[v].yard;
+    // The only other open ground is the pasture.
+    let p = s.villages[v].pasture;
+    for z in 0..crate::world::N {
+        for x in 0..crate::world::N {
+            let (q, i) = (vec2(x as f32 + 0.5, z as f32 + 0.5), crate::world::idx(x, z));
+            if s.world.occ[i] == 0 && (q - p).length() > 13.0 {
+                s.world.occ[i] = crate::world::OCC_GREEN;
+            }
+        }
+    }
+    for &d in &dead[1..] {
+        s.die(d, "of a fever", End::Died);
+    }
+    assert!((yard - p).length() > 15.0 && (s.villages[v].yard - p).length() < 15.0);
+    assert!(apart(&s.villages[v].graves));
+}

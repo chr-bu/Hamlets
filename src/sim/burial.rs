@@ -43,7 +43,8 @@ impl Sim {
         let (vil, w, wall) = (&self.villages[v], &self.world, self.craft.towns.get(v).and_then(|t| t.wall.as_ref()));
         let c = vil.c;
         let old = Some(vil.yard).filter(|y| (*y - c).length() >= GREEN);
-        for drop in [3.5, 6.0, 10.0] {
+        // Away from the sheep, unless there is no other ground left.
+        for (drop, sheep) in [(3.5, 15.0), (6.0, 15.0), (10.0, 15.0), (10.0, 0.0)] {
             let mut best: Option<(f32, Vec2)> = None;
             for k in 0..72 * 27 {
                 let p = c + Vec2::from_angle((k % 72) as f32 * 0.08727) * (NEAR + (k / 72) as f32 * (FAR - NEAR) / 26.0);
@@ -54,7 +55,7 @@ impl Sim {
                 }
                 let houses = vil.buildings.iter().map(|&b| &self.buildings[b as usize]).any(|b| (b.p - p).length() < b.kind.half().length() + 10.0);
                 let walls = wall.is_some_and(|w| w.encloses(p) || w.segs.iter().any(|s| (s.mid() - p).length() < 12.0));
-                if !houses && !walls && (vil.pasture - p).length() > 15.0 {
+                if !houses && !walls && (vil.pasture - p).length() >= sheep {
                     best = Some((score, p));
                 }
             }
