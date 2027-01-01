@@ -8,6 +8,9 @@ What has changed in each release of Hamlets, newest first. The downloads are on 
 ### Changed
 - A new island is made in about half the time.
 
+### Fixed
+- The boxes of the captains are all the same height. Each one used to be taller than the one before it.
+
 ## 0.1.17 (2027-01-01)
 
 ### Added

@@ -1203,7 +1203,9 @@ fn captains(ctx: &egui::Context, g: &mut Game) {
                                         ui.label(RichText::new(format!("{} strong, {:.0} food", h.size(), h.food)).small().color(if low { Color32::from_rgb(226, 120, 86) } else { DIM }));
                                     });
                                 });
-                                ui.with_layout(egui::Layout::right_to_left(Align::Min), |ui| {
+                                // No higher than its text, or it fills the row, which grows with every box.
+                                let line = vec2(ui.available_width(), ui.text_style_height(&egui::TextStyle::Small));
+                                ui.allocate_ui_with_layout(line, egui::Layout::right_to_left(Align::Min), |ui| {
                                     if let n @ 1.. = g.sim.veterans(h) {
                                         ui.label(RichText::new(format!("{n} seasoned")).small().color(GOLD)).on_hover_text("Soldiers who have been through many battles. They strike harder, are hurt less, and hit more often with a bow.");
                                     }
@@ -1769,6 +1771,22 @@ mod tests {
         }
         click(&ctx, &mut g, "8×");
         assert_eq!(g.speed, 8.0);
+    }
+
+    #[test]
+    fn every_captain_has_a_box_of_the_same_height() {
+        let (ctx, mut g) = game();
+        let first = g.sim.host(g.active.unwrap()).unwrap().clone();
+        for k in 1..5 {
+            let h = Host { id: 9000 + k, ..first.clone() };
+            g.sim.hosts.push(h);
+        }
+        pass(&ctx, &mut g, vec![]);
+        let seen = pass(&ctx, &mut g, vec![]);
+        let at = |what: &str| seen.iter().filter(|s| s.0 == what).map(|s| s.1.y).collect::<Vec<_>>();
+        let (names, buttons) = (at(&g.sim.p(first.captain).full()), at("Gentle"));
+        let tall: Vec<f32> = names.iter().zip(&buttons).map(|(a, b)| b - a).collect();
+        assert!(tall.len() == 5 && tall.iter().all(|t| (t - tall[0]).abs() < 0.5 && *t < 75.0), "from name to buttons {tall:?}");
     }
 
     #[test]
