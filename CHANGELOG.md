@@ -5,6 +5,10 @@ What has changed in each release of Hamlets, newest first. The downloads are on 
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.1.17 (2027-01-01)
+
 ### Added
 - Villages that run short of food clear more land, up to twelve fields. Where the ground is steep they dig small terraces into the hillside. Farmers without a field to work take up herding.
 - When a smith waits for iron, the smithy and the village's page say how much is missing and which villages could part with some.
