@@ -186,6 +186,8 @@ impl Sim {
                     }
                 }
             }
+            let sides = [realm, self.host(f).unwrap().realm];
+            self.claim(f, epos, &sides);
             if militia {
                 self.disband(f); // home again
             } else {

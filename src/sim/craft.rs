@@ -512,7 +512,7 @@ impl Sim {
             return;
         }
         if self.rng.chance(if fierce { 0.25 } else { 0.07 }) {
-            self.set_gear(t, None);
+            self.drop_weapon(t);
             let fallen = Some(self.realm_of(t)).filter(|_| self.p(t).captain);
             self.die(t, "in a skirmish", End::Fell);
             if let Some(realm) = fallen {
@@ -530,6 +530,7 @@ impl Sim {
             return;
         }
         let ours = self.leads_for_player(t);
+        self.drop_weapon(t);
         self.leave_host(t);
         if ours {
             self.saga.waiting.push(t); // until they are well enough to be called again

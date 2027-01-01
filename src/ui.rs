@@ -1134,6 +1134,10 @@ fn host(ui: &mut egui::Ui, g: &mut Game, h: u32, next: &mut Option<Sel>) {
     ui.label(RichText::new(format!("{}'s host", g.sim.p(host.captain).name)).heading().color(GOLD));
     ui.label(host.describe(&g.sim));
     ui.label(format!("{}, {:.0} food", arms(&g.sim, &host), host.food));
+    let spare: Vec<String> = Make::ALL.into_iter().filter(|&m| g.sim.spare(h, m) > 0).map(|m| count(g.sim.spare(h, m) as usize, m)).collect();
+    if !spare.is_empty() {
+        ui.label(format!("Carries {} to spare", spare.join(" and "))).on_hover_text("Spoils of war that nobody in the host can use. They go to the smithy the next time the host rests in a village of yours.");
+    }
     let salve = g.sim.salve(&host);
     if salve > 0.0 {
         ui.label(format!("Honey salve heals {salve:.0} health a day")).on_hover_text(Shop::Salve.spec().tip);

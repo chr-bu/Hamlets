@@ -36,6 +36,7 @@ impl Sim {
             fate: Default::default(),
             band: Default::default(),
             shops: Default::default(),
+            spoils: Default::default(),
             won: false,
             dawn: 0,
             wild: Wild::default(),

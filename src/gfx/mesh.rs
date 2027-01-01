@@ -63,7 +63,8 @@ models!(
     OakTiny, BirchTiny, Bush,
     Hind, Boar, Fox, Wolf, Bear, Hare, Hen, Duck, Heron, Eagle, Gull, Fish, Seal, Dolphin, Whale, Arrow,
     Sword, Pick, Plough, Rack, RackBow, RackSword, Mine, Poles, Wall, Pier, Tower, Gate, Leaf, Monument, Statue, Ram, Block, Mail, Helm,
-    Fork, WarAxe, Jerkin, Padded, FirePot, WareLeather, WareMail, WarePadded, WareShield, WareSalve, WarePots
+    Fork, WarAxe, Jerkin, Padded, FirePot, WareLeather, WareMail, WarePadded, WareShield, WareSalve, WarePots,
+    LostSword, LostBow
 );
 
 #[derive(Default)]
@@ -961,6 +962,17 @@ pub fn build(m: M) -> B {
         M::RackBow => {
             for s in [-1.0f32, 1.0] {
                 b.on(BODY, OWN).tube(vec3(0.0, 0.8, 0.16), vec3(0.0, 0.8 + s * 0.52, 0.0), 0.02, 0.008, 4, [150, 104, 62], WOOD);
+            }
+        }
+        // Lying on the ground, where somebody let go of them.
+        M::LostSword => {
+            b.on(BODY, OWN).tube(vec3(0.0, 0.07, -0.18), vec3(0.0, 0.05, 0.55), 0.036, 0.012, 4, [196, 202, 210], WHITE);
+            b.tube(vec3(0.0, 0.07, -0.18), vec3(0.0, 0.08, -0.34), 0.02, 0.022, 5, DARK, DARK);
+            b.bx(vec3(0.0, 0.07, -0.18), vec3(0.1, 0.022, 0.018), STRAW);
+        }
+        M::LostBow => {
+            for s in [-1.0f32, 1.0] {
+                b.on(BODY, OWN).tube(vec3(0.0, 0.06, 0.16), vec3(s * 0.5, 0.05, 0.0), 0.02, 0.008, 4, [150, 104, 62], WOOD);
             }
         }
         M::RackSword => {

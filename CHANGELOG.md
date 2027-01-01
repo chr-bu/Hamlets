@@ -5,11 +5,16 @@ What has changed in each release of Hamlets, newest first. The downloads are on 
 
 ## Unreleased
 
+### Added
+- Spoils of war. A beaten host leaves its bows and swords on the battlefield. Whoever holds the field takes them: first those without a weapon, and the rest goes to the smithy the next time the host rests in a village of its own. Villagers who drive a host off keep the weapons at home. A host that retreats or gives up a siege brings all its weapons along, also those of its wounded and fallen. The Chronicle tells what was taken.
+
 ### Changed
 - A new island is made in about half the time.
 
 ### Fixed
 - The boxes of the captains are all the same height. Each one used to be taller than the one before it.
+
+Lands saved with this version do not open in earlier ones.
 
 ## 0.1.17 (2027-01-01)
 

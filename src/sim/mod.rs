@@ -18,6 +18,7 @@ pub mod names;
 pub mod people;
 pub mod setup;
 pub mod shops;
+pub mod spoils;
 pub mod voyage;
 pub mod watch;
 pub mod wild;
@@ -273,6 +274,7 @@ pub use fate::Fate;
 pub use hosts::{Deed, Host, Order, Posture, Toil};
 pub use march::State;
 pub use shops::{Shop, Shops};
+pub use spoils::Spoils;
 pub use market::{Good, Market};
 pub use news::{Event, What};
 pub use voyage::{End, Saga};
@@ -320,8 +322,10 @@ pub struct Sim {
     pub fate: Fate,
     /// Which veterans follow which captain. Saves up to 0.1.14 have none.
     pub band: Band,
-    /// What the villages give their soldiers. Saves up to 0.1.14 have none. Anything new goes after this.
+    /// What the villages give their soldiers. Saves up to 0.1.14 have none.
     pub shops: Shops,
+    /// Weapons dropped in battle. Saves up to 0.1.17 have none. Anything new goes after this.
+    pub spoils: Spoils,
     #[serde(skip)]
     pub lords: Vec<lords::Lord>,
     #[serde(skip)]
@@ -443,6 +447,7 @@ impl Sim {
         self.tick_lords();
         self.tick_hosts();
         self.tick_craft();
+        self.tick_spoils();
         self.tick_alarms();
         self.tick_watch();
         if self.day as u32 != before {

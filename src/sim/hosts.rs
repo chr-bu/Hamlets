@@ -342,7 +342,13 @@ impl Sim {
                     self.pm(n).remember(day, "Took up the captain's banner.");
                     self.tell_host(at, Some(n), realm, format!("{name} takes up the captain's banner."));
                 }
-                _ => self.disband(h),
+                _ => {
+                    // Without anybody to lead them they run.
+                    if self.host(h).unwrap().fighting() {
+                        self.drop_all(h);
+                    }
+                    self.disband(h)
+                }
             }
         }
     }
@@ -351,6 +357,7 @@ impl Sim {
         let Some(i) = self.hosts.iter().position(|x| x.id == h) else { return };
         let host = self.hosts.remove(i);
         self.toil.forced.remove(&h);
+        self.unpack(h, self.p(host.captain).village as usize);
         let day = self.day;
         for &m in host.members.iter().chain([&host.captain]) {
             let militia = host.militia.is_some();
@@ -759,6 +766,7 @@ impl Sim {
             }
         }
         if let Some(v) = near.filter(|&v| militia.is_none() && !marching && self.villages[v].realm == realm) {
+            self.unpack(id, v);
             self.arm(id, v);
             if self.building_site(v) {
                 self.learn(cap, Knack::Works, 0.00015);
@@ -1093,12 +1101,13 @@ impl Sim {
         let (realm, cap, mine) = (h.realm, h.captain, h.militia);
         let lost_v = loser.and_then(|l| self.host(l)).and_then(|l| l.militia);
         let cn = self.p(cap).full();
+        let mut to = vec![realm];
         self.at_ease(id, at);
         self.host_mut(id).unwrap().order = Order::Hold;
         if let Some(l) = loser.and_then(|l| self.host(l)) {
             let (lr, lid, ln) = (l.realm, l.id, self.p(l.captain).full());
-            let to = &[lr, realm];
-            self.tell(What::Clash, at, Some(cap), to, format!("{cn} drove off {ln}."));
+            to.push(lr);
+            self.tell(What::Clash, at, Some(cap), &to, format!("{cn} drove off {ln}."));
             let beaten = self.host(lid).unwrap().captain;
             self.blooded(id, lid);
             self.learn(cap, Knack::Battle, 0.09);
@@ -1112,8 +1121,10 @@ impl Sim {
                 }
                 self.pm(beaten).remember(day, format!("Was beaten by {cn}, and has to rest before leading again."));
             }
+            self.drop_all(lid);
             self.disband(lid);
         }
+        self.claim(id, at, &to);
         if let Some(v) = lost_v {
             self.change_hands(v as usize, realm, cap, Won::Taken);
         }

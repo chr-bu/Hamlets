@@ -81,6 +81,8 @@ A captain who is renowned for something and falls in battle gets a monument in t
 
 In a fight they stay behind their followers. The other lords' captains learn too, at half the speed. To retreat, send the host somewhere else. A gentle enemy lets it go, a firm one strikes once more, and a fierce one does not let it get away. A captain who retreats does not have to rest.
 
+A beaten host leaves all its bows and swords on the battlefield, also those of its wounded and fallen. Whoever holds the field takes them: first those without a weapon, and the rest is carried along to the smithy of the next village of their own they rest in. Villagers who drive a host off keep them at home. A host that retreats or gives up a siege brings all its weapons along, also those of its fallen. So it pays to win, and it is better to retreat in time than to lose a well-armed host.
+
 ## Soldiers
 
 Followers learn too, and keep it for life, also when they go home to their fields.

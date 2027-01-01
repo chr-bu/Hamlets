@@ -207,6 +207,7 @@ impl Sim {
         }
         self.wild_day();
         self.watch_day();
+        self.spoils_day();
         self.dawn = 1;
     }
 

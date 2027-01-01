@@ -320,6 +320,7 @@ pub fn build(s: &Sim, d: &mut Decor, cam: &Camera, size: (u32, u32), dt: f32, x:
     beasts::sheep(&mut pic, d);
     beasts::wildlife(&mut pic);
     beasts::carcasses(&mut pic);
+    beasts::dropped(&mut pic);
     beasts::shoals(&mut pic);
     beasts::in_the_air(&mut pic, d);
     beasts::butterflies(&mut pic);

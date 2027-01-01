@@ -54,6 +54,14 @@ pub fn shots(seed: u32) {
         if p[5] == "veterans" {
             g.sim.swear_all();
         }
+        if p[5] == "only-spoils" {
+            // What a beaten host leaves behind.
+            let h = g.sim.host(g.active.unwrap()).unwrap().clone();
+            for (i, &m) in h.members.iter().enumerate() {
+                g.sim.set_gear(m, Some(if i % 2 == 0 { sim::Make::Bows } else { sim::Make::Swords }));
+            }
+            g.sim.drop_all(h.id);
+        }
         if p[5] == "soldiers" {
             // One of each kind beside another, the last few with some experience.
             let h = g.sim.host(g.active.unwrap()).unwrap().clone();

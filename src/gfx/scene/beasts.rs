@@ -127,6 +127,18 @@ pub(super) fn carcasses(pic: &mut View) {
     }
 }
 
+/// Weapons on a battlefield, until somebody has picked them up.
+pub(super) fn dropped(pic: &mut View) {
+    let (s, eye) = (pic.s, pic.eye);
+    for d in s.spoils.ground.iter().filter(|d| s.in_sight(pic.x.me, d.pos)) {
+        let p = pic.ground(d.pos);
+        if (p - eye).length() < pic.far(220.0) && pic.sees(p, 1.0) {
+            let m = if d.make == Make::Bows { M::LostBow } else { M::LostSword };
+            pic.put(m, plain(p, d.pos.x * 7.0 + d.pos.y * 3.0, Vec3::splat(1.15), 41));
+        }
+    }
+}
+
 /// Shoals: dark backs just under the surface, and now and then one that jumps.
 pub(super) fn shoals(pic: &mut View) {
     let (s, x, eye, t) = (pic.s, pic.x, pic.eye, pic.t);
