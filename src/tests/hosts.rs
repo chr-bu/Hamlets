@@ -105,7 +105,19 @@ fn even_visitors_leave_a_gentle_host_and_fight_a_firm_one() {
     assert!(s.host(b).unwrap().path.is_empty());
     run(&mut s, 15);
     assert!(told(&s, "backed down") && !told(&s, "lost patience"));
-    let (mut s, _, _) = meeting(Rivals::Neighbourly, Posture::Firm, 11, 11);
+    let (mut s, a, b) = meeting(Rivals::Neighbourly, Posture::Firm, 11, 11);
+    // Who these people are differs from one kind of computer to another, so make them equals.
+    for h in [a, b] {
+        let h = s.host(h).unwrap();
+        for p in h.members.clone().into_iter().chain([h.captain]) {
+            s.skills.remove(&p);
+            s.set_gear(p, None);
+            s.shops.kit.remove(&p);
+            let p = s.pm(p);
+            (p.skill, p.health, p.born) = (1.0, 100.0, -30.0 * YEAR);
+            p.traits = [Trait::Kind; 2];
+        }
+    }
     assert!(until(&mut s, 90, "lost patience"));
 }
 

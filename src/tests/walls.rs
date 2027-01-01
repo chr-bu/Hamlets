@@ -88,10 +88,10 @@ fn a_village_raises_its_own_walls() {
 #[test]
 fn walls_turn_away_everybody_but_the_fierce() {
     // However strong they are, as long as the village stands by its lord.
-    for (posture, size) in [(Posture::Firm, 12), (Posture::Firm, 45), (Posture::Gentle, 14)] {
+    for (posture, size) in [(Posture::Firm, 12), (Posture::Firm, 60), (Posture::Gentle, 14)] {
         let (mut s, v, h) = walled(posture, size);
         assert!(s.holds_out(v));
-        assert_eq!(s.might(s.host(h).unwrap()) > s.guard_might(v), size == 45);
+        assert_eq!(s.might(s.host(h).unwrap()) > s.guard_might(v), size == 60);
         assert!(until(&mut s, 900, "turned away"), "{posture:?} {size}");
         assert!(!s.town(v).wall.as_ref().unwrap().encloses(s.host(h).unwrap().pos));
         assert_eq!(told(&s, "The bell is ringing"), posture == Posture::Firm);
