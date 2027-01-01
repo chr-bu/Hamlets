@@ -255,10 +255,12 @@ impl Sim {
         self.loyalty_day(v);
         self.lord_plans(v);
         self.wear_out(v);
+        self.look_for_land(v);
         let winter = self.season() == Season::Winter;
+        let mouths = self.mouths(v) as f32;
         let vil = &mut self.villages[v];
         let n = vil.folk.len() as f32;
-        vil.food -= n * 0.9;
+        vil.food -= mouths * 0.9;
         let hungry = vil.food < 0.0;
         vil.food -= (vil.food - n * 7.0).max(0.0) * 0.12; // spoils
         vil.wares = vil.wares.min(100.0);

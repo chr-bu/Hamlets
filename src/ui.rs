@@ -711,8 +711,8 @@ fn household(ui: &mut egui::Ui, s: &Sim, v: usize, next: &mut Option<Sel>) {
         ui.label(format!("Houses for {beds}, with room for more children")).on_hover_text("The village builds another house by itself before it gets crowded, if it has the timber.");
     }
     ui.add_space(4.0);
-    let days = vil.food / (n as f32 * 0.9 + 0.1);
-    ui.label(format!("Food {:.0} (lasts {days:.0} days)   Timber {:.0}   Wares {:.0}", vil.food, vil.wood, vil.wares));
+    let days = vil.food / (s.mouths(v) as f32 * 0.9 + 0.1);
+    ui.label(format!("Food {:.0} (lasts {days:.0} {})   Timber {:.0}   Wares {:.0}", vil.food, if days.round() == 1.0 { "day" } else { "days" }, vil.wood, vil.wares));
     let t = s.town(v);
     let made: Vec<String> = Make::ALL.iter().filter(|&&m| m.weapon() && t.has(m) > 0).map(|&m| count(t.has(m) as usize, m)).collect();
     if t.iron >= 1.0 || t.mine.is_some() || !made.is_empty() {
@@ -788,6 +788,9 @@ fn village(ui: &mut egui::Ui, g: &mut Game, v: usize, next: &mut Option<Sel>) {
                 ui.label(format!("The smith makes {}{wants}.", m.spec().many)).on_hover_text(ARMING);
                 stop = ui.small_button("Stop").on_hover_text("Back to ploughs, tools and household wares.").clicked();
             });
+            if s.forge_wants(v) == Some("iron") {
+                ui.label(RichText::new(iron_about(s, g.me, v)).color(DIM));
+            }
         }
         let (text, tip) = if t.guard {
             ("Stop building the wall", "Everybody goes back to other work. What has been built stays, and can be finished later.")
@@ -902,6 +905,16 @@ fn arms(s: &Sim, h: &Host) -> String {
     format!("{} people{old}{}", h.size(), l.collect::<String>())
 }
 
+/// Where the iron that a smith waits for could come from.
+fn iron_about(s: &Sim, me: u8, v: usize) -> String {
+    let l: Vec<String> = s.iron_about(me, v).iter().take(3).map(|&(o, n)| format!("{} ({n:.0})", s.villages[o].name)).collect();
+    if l.is_empty() {
+        "No village you know of has iron to spare.".into()
+    } else {
+        format!("Traders can fetch it from {}.", market::listing(&l.iter().map(|l| l.as_str()).collect::<Vec<_>>()))
+    }
+}
+
 fn house(ui: &mut egui::Ui, g: &mut Game, b: u32, next: &mut Option<Sel>) {
     let s = &g.sim;
     let h = &s.buildings[b as usize];
@@ -922,11 +935,15 @@ fn house(ui: &mut egui::Ui, g: &mut Game, b: u32, next: &mut Option<Sel>) {
             ui.label(format!("{:.0} timber, {:.0} iron and {:.0} wares.", vil.wood, t.iron, vil.wares));
             let v = h.village as usize;
             if let (Some(m), Some(w)) = (t.order, s.forge_wants(v)) {
-                ui.label(format!("Would be making {}, but there is no {w}.", m.spec().many));
+                let (need, have) = if w == "iron" { (m.spec().iron, t.iron) } else { (m.spec().wood, vil.wood) };
+                ui.label(RichText::new(format!("Waiting for {w} to make {}: each takes {need:.0}, and there is {have:.1}.", m.spec().many)).color(GOLD));
+                if w == "iron" {
+                    ui.label(iron_about(s, g.me, v));
+                }
             }
             match s.making(v) {
                 Some(m) if m.weapon() => ui.label(format!("Making {}.", m.spec().many)).on_hover_text(ARMING),
-                Some(m) => ui.label(format!("Making {}, as the village needs them. A captain can ask for weapons.", m.spec().many)),
+                Some(m) => ui.label(format!("Making {}, as the village needs them.{}", m.spec().many, if t.order.is_none() { " A captain can ask for weapons." } else { "" })),
                 None => ui.label("Making household wares, since there are tools enough. A captain can ask for weapons."),
             };
             for m in Make::ALL.into_iter() {

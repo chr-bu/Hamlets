@@ -5,7 +5,18 @@ What has changed in each release of Hamlets, newest first. The downloads are on 
 
 ## Unreleased
 
-Nothing yet.
+### Added
+- Villages that run short of food clear more land, up to twelve fields. Where the ground is steep they dig small terraces into the hillside. Farmers without a field to work take up herding.
+- When a smith waits for iron, the smithy and the village's page say how much is missing and which villages could part with some.
+
+### Changed
+- Fields give more again, about what they did before 0.1.16, and ploughs and tools last twice as long.
+- Villages that are not making swords now sell nearly all their iron, and traders are keener to bring it to a smith who waits for it.
+
+### Fixed
+- Soldiers were fed twice, by their village at home and by the village their host rested in. Now they eat only where they are.
+- In steep lands some villages had their pasture behind a cliff, and their shepherds spent the whole day walking there and back. They now graze their sheep within a fair walk from home. This also goes for lands you have already begun.
+- The Chronicle no longer says that "the first furs has come" to a village.
 
 ## 0.1.16 (2026-12-31)
 

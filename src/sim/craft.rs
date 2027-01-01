@@ -210,7 +210,7 @@ const RACK: u16 = 12;
 /// One in so many helps the smith while weapons are made.
 const HELPERS: Pid = 4;
 /// How many days a tool lasts, on average.
-const LASTS: f32 = 8.0;
+const LASTS: f32 = 16.0;
 
 /// "1 sword", "3 bows and 2 swords"
 pub(super) fn listed(gear: &[Make]) -> String {
@@ -366,9 +366,16 @@ impl Sim {
         if t.iron < s.iron { Some("iron") } else if self.villages[v].wood < s.wood { Some("timber") } else { None }
     }
 
+    /// Villages a lord knows of that could part with some iron, those with most of it first.
+    pub fn iron_about(&self, realm: u8, v: usize) -> Vec<(usize, f32)> {
+        let mut l: Vec<(usize, f32)> = (0..self.villages.len()).filter(|&o| o != v && self.knows(realm, o) && self.town(o).order != Some(Make::Swords) && self.town(o).iron >= 2.0).map(|o| (o, self.town(o).iron)).collect();
+        l.sort_by(|a, b| b.1.total_cmp(&a.1));
+        l
+    }
+
     /// What a field gives, by how many ploughs there are to turn it.
     pub fn harvest(&self, v: usize) -> f32 {
-        0.85 + 0.3 * self.supplied(v, Make::Ploughs)
+        1.0 + 0.35 * self.supplied(v, Make::Ploughs)
     }
     /// How much people get done in the woods, at sea, in the mine and on a building site, by the tools they have.
     pub fn handy(&self, v: usize) -> f32 {

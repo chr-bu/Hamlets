@@ -66,7 +66,7 @@ pub fn shots(seed: u32) {
             }
         }
         g.help = p[5] == "help";
-        g.sel = if p[5] == "village" { game::Sel::Village(v) } else if p[5] == "veterans" { game::Sel::Host(g.active.unwrap()) } else { game::Sel::None };
+        g.sel = if p[5] == "village" { game::Sel::Village(v) } else if p[5] == "smithy" { game::Sel::House(g.sim.buildings.iter().position(|b| b.kind == sim::BKind::Smithy && b.village as usize == v).unwrap() as u32) } else if p[5] == "veterans" { game::Sel::Host(g.active.unwrap()) } else { game::Sel::None };
         if p[5] == "person" {
             g.meet_someone();
             g.goal.dist = f(2);

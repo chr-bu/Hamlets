@@ -52,6 +52,10 @@ From the second year on a last hamlet is what they want most. Walls, a host at h
 
 Villages build houses by themselves, for 60 timber each. As the houses fill up fewer children are born and people are less cheerful, so a village that spends all its timber on weapons stops growing. Its box tells whether it is crowded, and what it lacks.
 
+## Food
+
+Food comes from the fields, the sea, the sheep and the woods. A village that runs short clears more land, up to twelve fields, with small terraces where the ground is steep. Farmers without a field to work take up herding. Soldiers eat where their host is and not at home, so a large host is a burden on the village it rests in.
+
 ## Trade
 
 Trade runs by itself. Every village makes something its surroundings are good for, and prices rise where a thing is scarce and fall where there is plenty. In the morning traders load a cart for wherever it pays best, sell there, and bring something back. Villages loyal to the same lord prefer each other. Nobody sells the last of what they need. Click a trader to see what is on the cart, or press T for the whole land.
@@ -104,7 +108,7 @@ Villages known for pottery keep theirs at home: once walled, they throw fire pot
 
 ## Smithies and walls
 
-The smith keeps the village in ploughs and tools without being asked. Fields give more with a plough for each, and with good tools people fell, fish, dig and build faster. They wear out in about a year.
+The smith keeps the village in ploughs and tools without being asked. Fields give more with a plough for each, and with good tools people fell, fish, dig and build faster. They wear out in about two years.
 
 Weapons are made only when you ask. Send a firm captain to one of your own villages to have bows made, or a fierce one for swords. Swords need iron, which comes from villages with a mine and travels with the traders. It costs the village dearly: while weapons are made one in four of those who work the fields, the woods and the boats has to help, there are no household wares, and worn-out tools are not replaced. It stops when the rack is full, when you choose *Stop* on the village's page, or when a gentle captain says so.
 
@@ -143,6 +147,7 @@ A host resting in its own village takes what is on the rack, and the Chronicle t
 - `src/sim/news.rs`: what there is to tell, and who has heard of it
 - `src/sim/voyage.rs`: the retinue, sailing on to a new island, peace and the roll of honour
 - `src/sim/shops.rs`: what soldiers bring from their village. A new kind is a row in `Shop::spec`
+- `src/sim/land.rs`: who eats from the stores, clearing new fields, and pastures within a fair walk
 - `src/sim/craft.rs`: tools, bows and swords, iron mines, missiles, walls and sieges. A new weapon is a row in `Make::spec`, a new missile a row in `Missile::spec`
 - `src/gfx/`: models, shaders and the renderer. `src/gfx/scene/` finds what is in the picture: light, land, animals, people
 - `src/ui.rs`, `src/app.rs`, `src/game.rs`, `src/audio.rs`: interface, window, play, sound

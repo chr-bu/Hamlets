@@ -42,6 +42,8 @@ impl Good {
 const KINSHIP: f32 = 1.7;
 /// As far as a cart goes.
 const REACH: f32 = 340.0;
+/// And how much rather they bring iron to a smith who waits for it.
+const WAITING: f32 = 2.0;
 const PURSE: f32 = 200.0;
 
 /// What a village has besides its old stores.
@@ -135,7 +137,8 @@ impl Sim {
             Good::Food => (n * 7.0, n * if matches!(self.season(), Season::Autumn | Season::Winter) { 6.0 } else { 4.5 }),
             Good::Timber => (100.0, 45.0),
             Good::Wares => (45.0, 18.0),
-            Good::Iron => (if self.town(v).order == Some(Make::Swords) { 30.0 } else { 16.0 }, 6.0),
+            // Only who makes swords has much use for it. The others part with nearly all they have.
+            Good::Iron => if self.town(v).order == Some(Make::Swords) { (30.0, 6.0) } else { (8.0, 0.0) },
             _ => (2.0 + n * 0.05, 1.0),
         }
     }
@@ -179,9 +182,11 @@ impl Sim {
         all.sort();
         all.dedup();
         let offers: Vec<(usize, f32)> = all.into_iter().filter(|&o| self.world.connected(c, self.villages[o].c) && !self.unsafe_to_visit(o)).filter_map(|o| {
-            let gain: f32 = self.cargo(v, o).iter().chain(&self.cargo(o, v)).map(|l| l.2).sum();
+            let (out, back) = (self.cargo(v, o), self.cargo(o, v));
+            let gain: f32 = out.iter().chain(&back).map(|l| l.2).sum();
+            let iron = |l: &[(Good, f32, f32)], to: usize| self.town(to).order == Some(Make::Swords) && self.town(to).iron < 6.0 && l.iter().any(|l| l.0 == Good::Iron);
             let far = (self.villages[o].c - c).length();
-            let k = gain / (1.0 + far / 220.0) * if self.kindred(v, o) { KINSHIP } else { 1.0 };
+            let k = gain / (1.0 + far / 220.0) * if self.kindred(v, o) { KINSHIP } else { 1.0 } * if iron(&out, o) || iron(&back, v) { WAITING } else { 1.0 };
             (gain > 6.0).then_some((o, k * k))
         }).collect();
         let sum: f32 = offers.iter().map(|o| o.1).sum();
@@ -274,7 +279,7 @@ impl Sim {
         }
         self.market.stalls[v].seen[g as usize - STAPLES] = true;
         let (c, realm, name) = (self.villages[v].c, self.villages[v].realm, self.villages[v].name.clone());
-        self.tell(What::Work, c, None, &[realm], format!("The first {} has come to {name}.", g.spec().name));
+        self.tell(What::Work, c, None, &[realm], format!("The first {} {} come to {name}.", g.spec().name, if g == Good::Furs { "have" } else { "has" }));
     }
 
     /// Once a day: the village makes what it is known for, and uses a little of everything.

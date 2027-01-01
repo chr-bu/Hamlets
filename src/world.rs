@@ -264,6 +264,25 @@ impl World {
         lo > 0.7 && hi - lo < max_drop
     }
     /// Level the ground under something, blending outwards.
+    /// Level a plot dug into a slope, with short banks round it.
+    pub fn terrace(&mut self, c: Vec2, dir: Vec2, half: Vec2, bank: f32) {
+        let target = self.h(c).max(1.0);
+        let e = (half.length() + bank * 1.5).ceil() as i32;
+        for dz in -e..=e {
+            for dx in -e..=e {
+                let o = vec2(dx as f32, dz as f32);
+                let p = c + o;
+                if !Self::inside(p) || self.near_river(p) {
+                    continue;
+                }
+                let out = vec2(o.dot(dir.perp()).abs() - half.x, o.dot(dir).abs() - half.y).max(Vec2::ZERO).length();
+                let i = Self::cell(p);
+                if self.river[i] < -900.0 && self.height[i] > 0.4 {
+                    self.height[i] = lerp(self.height[i], target, (1.0 - sstep(0.0, bank, out)) * 0.92);
+                }
+            }
+        }
+    }
     pub fn flatten(&mut self, c: Vec2, r: f32, blend: f32, strength: f32) {
         let target = self.h(c);
         let e = (r + blend).ceil() as i32;

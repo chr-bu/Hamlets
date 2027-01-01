@@ -58,6 +58,7 @@ impl Sim {
         let cs: Vec<Vec2> = s.villages.iter().map(|v| v.c).collect();
         s.world.plant_forests(&cs);
         s.world.build_nav();
+        s.near_pastures();
         s.open_mines();
         s.open_market();
         s.open_shops();

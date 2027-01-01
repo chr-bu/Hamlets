@@ -129,6 +129,7 @@ pub fn decode(b: &[u8]) -> Result<Sim, String> {
     if s.world.make_falls() {
         s.settle_fish();
     }
+    s.near_pastures();
     s.swear_all();
     s.move_graves();
     s.find_lost_captains();

@@ -52,17 +52,25 @@ fn people_who_defend_their_home_are_not_all_archers_either() {
 fn the_smith_keeps_the_village_in_tools() {
     let mut s = Sim::new(7, Rivals::None);
     let (v, _) = ours(&s);
+    // Two smiths, whoever has gone off with a host.
+    for p in s.villages[v].folk.clone() {
+        if s.p(p).job == Job::Smith {
+            s.set_job(p, Job::Farmer);
+        }
+    }
+    let two: Vec<Pid> = s.villages[v].folk.iter().copied().filter(|&p| s.p(p).job == Job::Farmer && s.p(p).host.is_none() && s.p(p).age(s.day) < 50.0).take(2).collect();
+    two.iter().for_each(|&p| s.set_job(p, Job::Smith));
     for m in [Make::Ploughs, Make::Tools] {
         assert!(s.town(v).has(m) == s.needed(v, m) && s.needed(v, m) >= 3);
         let n = s.town(v).has(m) as i32;
         s.craft.towns[v].add(m, -n);
     }
     let (worse, slower) = (s.harvest(v), s.handy(v));
-    for _ in 0..6 {
+    for _ in 0..10 {
         run(&mut s, 240);
     }
     let share = |s: &Sim, m| s.town(v).has(m) as f32 / s.needed(v, m) as f32;
-    println!("after six days {:.2} of the ploughs, {:.2} of the tools", share(&s, Make::Ploughs), share(&s, Make::Tools));
+    println!("after ten days {:.2} of the ploughs, {:.2} of the tools", share(&s, Make::Ploughs), share(&s, Make::Tools));
     assert!(share(&s, Make::Ploughs) > 0.6 && share(&s, Make::Tools) > 0.6);
     assert!(s.harvest(v) > worse + 0.15 && s.handy(v) > slower + 0.12);
 }

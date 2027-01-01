@@ -7,6 +7,7 @@ mod band;
 pub mod craft;
 mod fate;
 pub mod hosts;
+pub mod land;
 pub mod life;
 pub mod lords;
 pub mod loyal;

@@ -2,6 +2,7 @@
 mod bands;
 mod captains;
 mod commands;
+mod food;
 mod graves;
 mod homes;
 mod hosts;

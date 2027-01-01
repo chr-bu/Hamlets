@@ -1,5 +1,6 @@
 //! What each person does from moment to moment.
 use super::*;
+use super::land::hands;
 
 impl Sim {
     pub fn bond(&mut self, a: Pid, b: Pid, k: f32) {
@@ -30,12 +31,15 @@ impl Sim {
         }
         let coast = if vil.jetty.is_some() { 0.14 } else { 0.0 };
         let mine = if self.town(v).mine.is_some() { 0.06 } else { 0.0 };
+        // More hands than the fields can use go to the sheep.
+        let land: f32 = 0.40 - coast * 0.5 - mine * 0.5;
+        let till = land.min(hands(vil.fields.len()) as f32 / n);
         let want = [
-            (Job::Farmer, 0.40 - coast * 0.5 - mine * 0.5),
+            (Job::Farmer, till),
             (Job::Miner, mine),
             (Job::Fisher, coast),
             (Job::Woodcutter, 0.11),
-            (Job::Shepherd, 0.07),
+            (Job::Shepherd, 0.07 + (land - till) * 0.6),
             (Job::Hunter, 0.06),
             (Job::Builder, 0.07),
             (Job::Smith, 0.05),
