@@ -1,0 +1,33 @@
+# Runs every test on real Windows and on a Mac whenever something is pushed.
+name: Tests
+on:
+  push:
+    branches: [master]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ${{ runner.os }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: ${{ runner.os }}-${{ hashFiles('Cargo.lock') }}-
+      - run: cargo test --release --no-run
+      - run: cargo test --release -- --nocapture --test-threads=4
+        env:
+          RAYON_NUM_THREADS: 1
