@@ -37,6 +37,7 @@ impl Sim {
             band: Default::default(),
             shops: Default::default(),
             spoils: Default::default(),
+            chart: Default::default(),
             won: false,
             dawn: 0,
             wild: Wild::default(),
@@ -409,11 +410,20 @@ impl Sim {
     fn claim_starts(&mut self, mut crew: Option<voyage::Crew>) {
         if let Some(c) = &mut crew {
             self.saga = std::mem::take(&mut c.saga);
+            self.chart = std::mem::take(&mut c.chart);
+        } else if Sim::campaigns(self.rivals) {
+            self.chart = Chart::draw(self.world.seed, self.first(), &[]);
         }
         // The player starts at the best connected village, rivals as far off as possible.
         let n = self.villages.len();
         let Some(home) = (0..n).max_by_key(|&v| self.villages[v].near.len() * 100 + self.villages[v].folk.len()) else { return };
-        let count = if self.rivals == Rivals::None { 1 } else { 4.min(n) };
+        let first = self.first();
+        let lords: Vec<u8> = match self.rivals {
+            Rivals::None => vec![],
+            _ if self.chart.on() => self.chart.lords(self.chart.here as usize),
+            _ => (1..REALMS as u8).filter(|&r| r != first).collect(),
+        };
+        let count = (1 + lords.len()).min(n);
         let mut taken = vec![home];
         while taken.len() < count {
             let far = (0..n)
@@ -425,8 +435,7 @@ impl Sim {
             let Some(far) = far else { break };
             taken.push(far);
         }
-        let first = self.first();
-        for (realm, v) in [first].into_iter().chain((1..REALMS as u8).filter(|&r| r != first)).zip(taken) {
+        for (realm, v) in [first].into_iter().chain(lords).zip(taken) {
             self.villages[v].realm = realm;
             self.villages[v].hearts = [10.0; REALMS];
             self.villages[v].hearts[realm as usize] = 80.0;

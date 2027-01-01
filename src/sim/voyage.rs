@@ -8,7 +8,7 @@ pub const SETTLES: f32 = 55.0;
 pub const BERTHS: usize = 8;
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
-pub enum End { Fell, Died, Settled }
+pub enum End { Fell, Died, Settled, Steward }
 
 /// A line in the roll of honour.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -47,6 +47,7 @@ pub(super) struct Mate {
 }
 pub struct Crew {
     pub(super) saga: Saga,
+    pub(super) chart: Chart,
     pub(super) families: Vec<Vec<Mate>>, // that of the leader first, and the captain first in each
     sworn: Vec<(Pid, Pid)>, // which of them follow whom
     day: f32,
@@ -200,7 +201,20 @@ impl Sim {
 
     /// Leave for a new island. The land that is left stays as it is.
     pub fn set_sail(&self, seed: u32, rivals: Rivals, lead: Option<Pid>) -> Sim {
-        let (mut go, stay) = self.retinue();
+        self.cast_off(seed, rivals, lead, None, Chart::default())
+    }
+    /// Leave for another island on the chart. The steward stays, and looks after this one.
+    pub fn sail_to(&self, isle: usize, lead: Option<Pid>, steward: Option<Pid>) -> Sim {
+        let mut chart = self.chart.clone();
+        let here = chart.here as usize;
+        chart.isles[here].steward = steward.map(|s| chart::Steward { name: self.p(s).full(), what: self.repute(s), age: self.p(s).age(self.day), skill: self.stewardship(s) });
+        chart.here = isle as u8;
+        self.cast_off(chart.isles[isle].seed, self.rivals, lead.filter(|l| Some(*l) != steward), steward, chart)
+    }
+    fn cast_off(&self, seed: u32, rivals: Rivals, lead: Option<Pid>, steward: Option<Pid>, chart: Chart) -> Sim {
+        let (mut go, mut stay) = self.retinue();
+        go.retain(|&c| Some(c) != steward);
+        stay.retain(|&c| Some(c) != steward);
         if let Some(k) = lead.and_then(|l| go.iter().position(|&g| g == l)) {
             let l = go.remove(k);
             go.insert(0, l);
@@ -217,7 +231,7 @@ impl Sim {
         // The captains, and then their veterans, each with those at home.
         let veterans: Vec<(Pid, Pid)> = go.iter().flat_map(|&c| self.sail_along(c).into_iter().map(move |m| (m, c))).filter(|m| !go.contains(&m.0)).collect();
         for c in go.iter().copied().chain(veterans.iter().map(|m| m.0)) {
-            let who: Vec<Pid> = [c].into_iter().chain(self.household(c)).filter(|i| !aboard.contains(i) && (*i == c || !go.contains(i))).collect();
+            let who: Vec<Pid> = [c].into_iter().chain(self.household(c)).filter(|i| !aboard.contains(i) && Some(*i) != steward && (*i == c || !go.contains(i))).collect();
             aboard.extend(&who);
             // Two captains who are married share a house, whoever of them comes first.
             let with = self.p(c).spouse.and_then(|s| families.iter().position(|f: &Vec<Mate>| f.iter().any(|m| m.p.id == s)));
@@ -229,7 +243,8 @@ impl Sim {
             }
         }
         saga.roll.extend(stay.iter().filter(|c| !aboard.contains(c)).map(|&c| self.line(c, End::Settled)));
-        Sim::found(self.first(), seed, rivals, Some(Crew { saga, families, sworn: veterans, day: self.day }))
+        saga.roll.extend(steward.map(|c| self.line(c, End::Steward)));
+        Sim::found(self.first(), seed, rivals, Some(Crew { saga, chart, families, sworn: veterans, day: self.day }))
     }
 
     /// The crew comes ashore and settles in its first village.
@@ -283,10 +298,12 @@ impl Sim {
         self.band.sworn = crew.sworn.iter().map(|(m, c)| (new[m], new[c])).collect();
         let n = self.saga.waiting.len();
         let who = if n == 1 { "a captain".to_string() } else { format!("{n} captains") };
-        self.tell(What::Rule, c, None, &[self.first()], format!("You have come ashore at {vn} with {who}, and {} people in all.", new.len()));
+        let at = self.chart.isle().map_or(vn.clone(), |i| format!("{vn} on {}", i.name));
+        self.tell(What::Rule, c, None, &[self.first()], format!("You have come ashore at {at} with {who}, and {} people in all.", new.len()));
+        let more = self.bring_boons(v);
         if let Some(&lead) = self.saga.waiting.first() {
             if let Some(h) = self.call_up(lead, v) {
-                self.muster(h, v, 10);
+                self.muster(h, v, 10 + more);
             }
         }
     }
@@ -294,6 +311,9 @@ impl Sim {
     /// The lords of later islands have had more time: more villages, and captains who know their work.
     pub(super) fn seasoned_lords(&mut self) {
         let level = self.saga.isles.len();
+        if self.chart.on() && level > 0 {
+            return self.settle_in();
+        }
         if level == 0 || self.rivals == Rivals::None {
             return;
         }

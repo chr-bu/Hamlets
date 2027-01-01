@@ -5,11 +5,21 @@ What has changed in each release of Hamlets, newest first. The downloads are on 
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.2.0 (2027-01-01)
+
 ### Added
+- A campaign for *Rivals* and *War*: an archipelago of eight islands on a sea chart. Win them all to win the campaign. You choose where to sail next, and the chart shows what kind of island it is, which lords are there and how hard it will be. Look at it any time from the Retinue page.
+- Three kinds of island: mostly free ones, contested ones, and the home islands of the three other lords, with walled villages and renowned captains. A lord who loses their home is out of the campaign. Until then they are stronger the more islands they are on.
+- The islands you hold send swords, food or volunteers to every new landing.
+- Stewards: leave a captain behind to look after an island you have won. The more they have learned, the more the island sends.
+- On harder islands two or three hamlets side with you from the first day, so that a second captain can be called at once.
 - Spoils of war. A beaten host leaves its bows and swords on the battlefield. Whoever holds the field takes them: first those without a weapon, and the rest goes to the smithy the next time the host rests in a village of its own. Villagers who drive a host off keep the weapons at home. A host that retreats or gives up a siege brings all its weapons along, also those of its wounded and fallen. The Chronicle tells what was taken.
 
 ### Changed
 - A new island is made in about half the time.
+- A campaign you have begun goes on: the islands you have been to are on the chart as yours.
 
 ### Fixed
 - The boxes of the captains are all the same height. Each one used to be taller than the one before it.

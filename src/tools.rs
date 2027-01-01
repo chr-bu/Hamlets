@@ -91,11 +91,19 @@ pub fn shots(seed: u32) {
             while g.sim.p(c).dead.is_none() {
                 g.sim.hurt(c, 90.0, true);
             }
+            let here = g.sim.chart.here as usize;
+            g.sim.chart.isles[here].won = true;
+            if p[5] == "voyage" && num("--held", 1.0) > 1.0 {
+                g.sim.chart.isles.iter_mut().take(num("--held", 1.0) as usize).for_each(|i| i.won = true);
+            }
             g.plan_voyage();
             if p[5] == "retinue" {
                 g.sail();
                 (g.size, g.sel) = (glam::vec2(w as f32, h as f32), game::Sel::Retinue);
             }
+        }
+        if p[5] == "chart" {
+            g.look = Some(num("--look", g.sim.chart.here as f32) as usize);
         }
         if p[5] == "trade" {
             g.sel = game::Sel::Trade;
@@ -305,6 +313,9 @@ pub fn simulate(seed: u32, years: f32) {
         _ => sim::Rivals::Contested,
     };
     let mut s = sim::Sim::led_by(lord(), seed, r);
+    if let Some(k) = arg("--isle") {
+        s = landing(s, &k, num("--held", 1.0) as usize);
+    }
     println!("land in {:?}: {} villages, {} people, {} trees, {} rivers, {} bridges, {} fields", t.elapsed(), s.villages.len(), s.live.len(), s.world.trees.len(), s.world.rivers.len(), s.world.bridges.len(), s.fields.len());
     let t = std::time::Instant::now();
     let end = s.day + years * sim::YEAR;
@@ -447,6 +458,33 @@ pub fn atlas(file: &str, first: u32) {
     image::save_buffer(file, &all, (across * T) as u32, (down * T) as u32, image::ColorType::Rgb8).expect("write png");
 }
 
+/// The first day on another island of the campaign: `free`, `contested` or `home`. So many are held already, and the
+/// captains have learned what one learns in that time.
+fn landing(mut s: sim::Sim, kind: &str, held: usize) -> sim::Sim {
+    let (v, me) = (s.villages.iter().position(|v| v.realm == s.first()).unwrap(), s.first());
+    for _ in 0..3 {
+        s.raise_captain(v, me);
+    }
+    let all: Vec<sim::Pid> = s.banners(me).map(|h| h.captain).collect();
+    for (k, c) in all.into_iter().enumerate() {
+        let day = s.day;
+        s.pm(c).born = day - 30.0 * sim::YEAR;
+        s.skills.insert(c, vec![(0.2 + 0.1 * held as f32 - 0.06 * k as f32).clamp(0.0, 0.9); 6]);
+    }
+    let of = |h: sim::Hold| match h { sim::Hold::Free => "free", sim::Hold::Contested => "contested", sim::Hold::Home(_) => "home" };
+    let steward = s.retinue().0.last().copied();
+    while s.chart.held() < held {
+        // The easiest ones first, but not the last of the kind that is asked for.
+        let next = (0..s.chart.isles.len()).filter(|&i| !s.chart.isles[i].won).min_by_key(|&i| (i > 0, s.chart.might(i))).unwrap();
+        s.chart.isles[next].won = true;
+    }
+    let to = (0..s.chart.isles.len()).find(|&i| !s.chart.isles[i].won && of(s.chart.isles[i].hold) == kind).expect("none left of that kind");
+    println!("{} ({kind}, might {}), with {:?}, {held} held", s.chart.isles[to].name, s.chart.might(to), s.chart.lords(to));
+    let s = s.sail_to(to, None, steward);
+    println!("villages {:?}, hosts {:?}", (0..5).map(|r| s.holdings(r)).collect::<Vec<_>>(), s.hosts.iter().map(|h| (h.realm, h.size())).collect::<Vec<_>>());
+    s
+}
+
 fn stand_in(s: &mut sim::Sim) {
     use sim::*;
     let me = s.first();
@@ -457,7 +495,8 @@ fn stand_in(s: &mut sim::Sim) {
     }
     if s.captains(me) < s.captain_limit(me) {
         if let Some(&v) = ours.iter().filter(|&&v| s.loyal(v)).max_by_key(|&&v| s.villages[v].folk.len()) {
-            s.obey(me, Command::Captain(v as u16, None));
+            let w = s.saga.waiting.iter().copied().find(|&w| s.fit_to_lead(w));
+            s.obey(me, Command::Captain(v as u16, w));
         }
     }
     let hosts: Vec<u32> = s.banners(me).filter(|h| !h.fighting() && h.path.is_empty() && h.order == Order::Hold).map(|h| h.id).collect();

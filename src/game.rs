@@ -25,6 +25,9 @@ pub struct Voyage {
     pub tack: u32, // how many other lands were looked at
     pub rivals: Rivals,
     pub lead: Option<Pid>,
+    /// Where to on the chart, if there is one, and who stays behind to look after this island.
+    pub to: Option<usize>,
+    pub steward: Option<Pid>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -59,6 +62,8 @@ pub struct Game {
     pub won_seen: bool,
     /// The plan for a voyage while the player makes up their mind: which land, how the lords there behave, and who leads.
     pub voyage: Option<Voyage>,
+    /// Looking at the chart without going anywhere: which island was clicked.
+    pub look: Option<usize>,
     /// The land is lost, and the player has not said yet what to do about it.
     pub fallen: bool,
     pub lost_seen: bool,
@@ -101,7 +106,7 @@ impl Game {
         let (seen, me) = (sim.day, sim.first());
         Game {
             me, sim, decor, goal: cam.clone(), cam, vp: Mat4::IDENTITY, eye: Vec3::ZERO, size: vec2(1.0, 1.0), sel: Sel::None, active, follow: false, speed: 1.0, paused: false,
-            acc: 0.0, mode: Mode::Title, all_news: false, news: true, help: false, borders: true, ask: None, toast: None, ping: None, won_seen, voyage: None, fallen: false, lost_seen: false, names: vec![], fresh_land: true,
+            acc: 0.0, mode: Mode::Title, all_news: false, news: true, help: false, borders: true, ask: None, toast: None, ping: None, won_seen, voyage: None, look: None, fallen: false, lost_seen: false, names: vec![], fresh_land: true,
             splat_age: 0.0, since_save: 0.0, new_seed: 0, new_rivals: Rivals::Contested, new_lord: me, mini: None, quit: false, music: true, sound: true, scale: if MAC { 1.0 } else { 1.1 }, seen,
             sharp: if MAC { 0.7 } else { 1.0 }, sharp_now: 1.0, ease: MAC, light: MAC, log: 0.0,
         }
@@ -118,9 +123,11 @@ impl Game {
 
     /// Open the choice between sailing on and staying.
     pub fn plan_voyage(&mut self) {
-        let (go, _) = self.sim.retinue();
-        let lead = self.active.and_then(|a| self.sim.host(a)).map(|h| h.captain).filter(|c| go.contains(c)).or(go.first().copied());
-        self.voyage = Some(Voyage { seed: self.sim.course(0), tack: 0, rivals: self.sim.rivals, lead });
+        let (go, stay) = self.sim.retinue();
+        let steward = stay.first().or(go.last().filter(|_| go.len() > 1)).copied().filter(|_| self.sim.chart.on());
+        let lead = self.active.and_then(|a| self.sim.host(a)).map(|h| h.captain).filter(|c| go.contains(c) && Some(*c) != steward).or(go.first().copied());
+        self.voyage = Some(Voyage { seed: self.sim.course(0), tack: 0, rivals: self.sim.rivals, lead, to: self.sim.chart.choices().first().copied(), steward });
+        self.look = None;
         self.won_seen = true;
     }
     /// The same land once more, from the first day.
@@ -139,13 +146,16 @@ impl Game {
     }
     pub fn stay(&mut self) {
         self.command(Command::Peace);
-        self.voyage = None;
+        (self.voyage, self.look) = (None, None);
     }
     pub fn sail(&mut self) {
         let Some(v) = self.voyage.take() else { return };
-        let s = self.sim.set_sail(v.seed, v.rivals, v.lead);
+        let s = match v.to {
+            Some(i) => self.sim.sail_to(i, v.lead, v.steward),
+            None => self.sim.set_sail(v.seed, v.rivals, v.lead),
+        };
         self.enter(s);
-        self.new_seed = v.seed;
+        self.new_seed = self.sim.world.seed;
         self.new_rivals = v.rivals;
     }
 
@@ -214,7 +224,7 @@ impl Game {
     }
 
     pub fn update(&mut self, dt: f32) {
-        let run = if self.paused || self.mode == Mode::Menu || self.voyage.is_some() || self.fallen { 0.0 } else { self.speed };
+        let run = if self.paused || self.mode == Mode::Menu || self.voyage.is_some() || self.look.is_some() || self.fallen { 0.0 } else { self.speed };
         self.acc += dt.min(0.1) * run;
         let t = std::time::Instant::now();
         while self.acc >= DT {

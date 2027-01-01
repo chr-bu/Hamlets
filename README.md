@@ -66,7 +66,21 @@ With *Rivals* and *War*, the hosts of the other lords are only in view in your o
 
 ## Sailing on
 
-When two villages in three look to you, you can sail for another island or stay in peace. Your captains come along with their families and everything they have learned. One of them leads the landing, and the others wait in the retinue until you call on them. Those who are 55 or older settle down where they are. On each new island the other lords are a little further ahead. The land you left is kept as `land.previous` beside the save, until the next voyage.
+When two villages in three look to you, you can sail for another island or stay in peace. Your captains come along with their families and everything they have learned. One of them leads the landing, and the others wait in the retinue until you call on them. Those who are 55 or older settle down where they are. The land you left is kept as `land.previous` beside the save, until the next voyage.
+
+## The campaign
+
+*Rivals* and *War* are played for a whole archipelago of eight islands. Win them all to win the campaign. The sea chart opens when you win an island, and can be looked at from the Retinue page.
+
+- **Where to**: you can sail to any island next to one of yours. The chart shows what kind of land it is, which lords are there and how hard it will be.
+- **Free islands** are mostly free folk, with one lord who has a single village.
+- **Contested islands** have several lords who have been at it for a while. Two hamlets side with you when you land.
+- **Home islands** are where the other three lords are from. They hold more than a third of the land there, with walled villages and renowned captains. Three hamlets side with you. Win one, and that lord is out of the campaign everywhere.
+- **Lords** are stronger everywhere the more islands they are still on. So take the outlying ones first, or go straight for a lord's home.
+- **What an island gives**: each island you hold sends swords, food or volunteers to every landing after it.
+- **Stewards**: one captain can stay behind to look after the island you leave. The more they have learned, the more the island sends, but they do not come along any more. Captains too old to sail make good stewards.
+
+*Alone* and *Neighbours* have no campaign. There you sail from island to island for as long as you like.
 
 ## Captains
 
@@ -147,6 +161,7 @@ A host resting in its own village takes what is on the rack, and the Chronicle t
 - `src/sim/alarm.rs`: what a village does when it is attacked, and how besiegers draw up
 - `src/sim/watch.rs`: the fog of war and spies
 - `src/sim/news.rs`: what there is to tell, and who has heard of it
+- `src/sim/chart.rs`: the sea chart of a campaign, what each island gives, and how strong the lords are there
 - `src/sim/voyage.rs`: the retinue, sailing on to a new island, peace and the roll of honour
 - `src/sim/shops.rs`: what soldiers bring from their village. A new kind is a row in `Shop::spec`
 - `src/sim/land.rs`: who eats from the stores, clearing new fields, and pastures within a fair walk

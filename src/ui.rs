@@ -96,8 +96,12 @@ pub fn draw(ctx: &egui::Context, g: &mut Game) {
     if g.help {
         help(ctx, g);
     }
-    if g.voyage.is_some() {
+    if g.voyage.is_some() && g.sim.chart.on() {
+        chart(ctx, g);
+    } else if g.voyage.is_some() {
         voyage(ctx, g);
+    } else if g.look.is_some() {
+        look(ctx, g);
     }
     if g.fallen {
         fallen(ctx, g);
@@ -176,6 +180,236 @@ fn voyage(ctx: &egui::Context, g: &mut Game) {
     }
 }
 
+/// What is known of an island before anybody sets foot on it, or what has become of it.
+fn about(ui: &mut egui::Ui, s: &Sim, i: usize) {
+    let c = &s.chart;
+    let isle = &c.isles[i];
+    let here = i == c.here as usize;
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(&isle.name).size(24.0).color(GOLD));
+        ui.label(RichText::new(crate::isle::Shape::of(isle.seed).title()).color(DIM));
+    });
+    let names: Vec<String> = c.lords(i).into_iter().map(|l| s.lord_name(l)).collect();
+    let all = match names.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        Some((last, _)) => last.clone(),
+        None => String::new(),
+    };
+    let gift = |k| isle.boon.words(isle.boon.amount(k));
+    if isle.won {
+        let who = match &isle.steward {
+            _ if here => "Yours. You are here.".into(),
+            Some(w) => format!("Yours. {}, {}, looks after it, and sends {} to every landing.", w.name, w.what, gift(Some(w.skill))),
+            None => format!("Yours, but nobody was left in charge. It sends {} to every landing.", gift(None)),
+        };
+        ui.label(who);
+        return;
+    }
+    ui.label(match isle.hold {
+        _ if names.is_empty() => "No lord has a footing here any more. The people are free to choose you.".into(),
+        Hold::Home(_) => format!("{all} is from here, and holds most of what there is, with walled villages and captains of renown. Win it, and {all} is out of the campaign."),
+        Hold::Free => format!("Mostly free folk. {all} has a single village."),
+        Hold::Contested => format!("{all} contend for it."),
+    });
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(if here { "You are here." } else { ["Nobody stands in the way.", "An easy landing.", "A fair fight.", "A hard fight.", "The hardest there is."][c.might(i)] }).color(INK));
+        ui.label(RichText::new(format!("Once yours it sends up to {} to every landing.", gift(Some(1.0)))).color(DIM));
+    });
+    if !here && !c.in_reach(i) {
+        ui.label(RichText::new("Too far to sail from any island of yours.").color(DIM));
+    }
+}
+
+/// The archipelago. Returns the island that was clicked.
+fn sea(ui: &mut egui::Ui, s: &Sim, chosen: usize, width: f32) -> Option<usize> {
+    let c = &s.chart;
+    let (rect, _) = ui.allocate_exact_size(vec2(width, width / 1.7), Sense::hover());
+    let p = ui.painter_at(rect);
+    p.rect_filled(rect, 4.0, Color32::from_rgb(38, 62, 74));
+    let at = |i: usize| rect.min + vec2(c.isles[i].at.x * rect.width(), c.isles[i].at.y * rect.height());
+    let r = (rect.height() * 0.44 / (c.isles.len() as f32).sqrt()).min(64.0);
+    for (i, isle) in c.isles.iter().enumerate() {
+        for &n in isle.near.iter().filter(|&&n| (n as usize) > i) {
+            // Ways that can be sailed stand out from those that cannot yet.
+            let open = isle.won || c.isles[n as usize].won;
+            let col = if open { INK.gamma_multiply(0.55) } else { DIM.gamma_multiply(0.25) };
+            p.extend(egui::Shape::dashed_line(&[at(i), at(n as usize)], Stroke::new(1.5_f32, col), 5.0, 6.0));
+        }
+    }
+    let mut hit = None;
+    for (i, isle) in c.isles.iter().enumerate() {
+        let mid = at(i);
+        let lords = c.lords(i);
+        let owner = if isle.won { Some(s.first()) } else if let Hold::Home(l) = isle.hold { Some(l) } else { None };
+        let shape = crate::isle::Isle::new(isle.seed);
+        const N: usize = 44;
+        let mut mesh = egui::Mesh::default();
+        // Shallows in the colour of whoever holds it, and the land on top of them.
+        for (from, to, col) in [(-0.16, 0.02, owner.map_or(Color32::from_rgb(92, 124, 128), realm_col)), (0.0, 0.05, if owner.is_none() || isle.won { Color32::from_rgb(132, 150, 84) } else { Color32::from_rgb(150, 138, 92) })] {
+            let first = mesh.vertices.len() as u32;
+            for k in 0..(N + 1) * (N + 1) {
+                let q = V2::new((k % (N + 1)) as f32, (k / (N + 1)) as f32) / N as f32 * 2.3 - 1.15;
+                // The silhouette alone would be too smooth for a coast.
+                let wave = |f: f32, o: f32| ((q.x * f + o).sin() + (q.y * f * 1.13 + o * 2.0).cos()) * 0.5;
+                let o = isle.seed as f32;
+                let rough = wave(7.0, o) * 0.05 + wave(15.0, o * 1.7) * 0.03;
+                mesh.colored_vertex(mid + vec2(q.x, q.y) * r, col.gamma_multiply(crate::util::sstep(from, to, shape.inland(q) + rough)));
+            }
+            for k in (0..N * (N + 1)).filter(|k| k % (N + 1) < N) {
+                let (a, w) = (first + k as u32, N as u32 + 1);
+                mesh.add_triangle(a, a + 1, a + w);
+                mesh.add_triangle(a + 1, a + w + 1, a + w);
+            }
+        }
+        p.add(mesh);
+        let area = Rect::from_center_size(mid, vec2(r * 2.0, r * 2.0));
+        let resp = ui.interact(area, ui.id().with(("isle", i)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+        if resp.clicked() {
+            hit = Some(i);
+        }
+        if i == chosen || resp.hovered() {
+            p.circle_stroke(mid, r * 1.02, Stroke::new(if i == chosen { 2.5_f32 } else { 1.0 }, GOLD));
+        }
+        let name = if i == c.here as usize { format!("{} (here)", isle.name) } else { isle.name.clone() };
+        let ga = p.layout_no_wrap(name, FontId::proportional(16.0), INK);
+        let w = ga.size().x;
+        let x = (mid.x - w * 0.5).clamp(rect.left() + 6.0, rect.right() - w - 6.0);
+        let box_ = Rect::from_min_size(pos2(x, mid.y + r * 0.72), ga.size());
+        p.rect_filled(box_.expand2(vec2(5.0, 1.0)), 3.0, PANEL.gamma_multiply(0.8));
+        p.galley(box_.min, ga, INK);
+        // The banners of the lords who are there.
+        let flags = if isle.won { vec![s.first()] } else { lords };
+        for (k, l) in flags.iter().enumerate() {
+            let q = mid + vec2((k as f32 - (flags.len() as f32 - 1.0) * 0.5) * 17.0, -4.0);
+            p.line_segment([q, q - vec2(0.0, 19.0)], Stroke::new(2.0_f32, INK));
+            p.add(egui::Shape::convex_polygon(vec![q - vec2(-1.0, 19.0), q - vec2(-13.0, 15.0), q - vec2(-1.0, 10.0)], realm_col(*l), Stroke::new(1.0_f32, PANEL.to_opaque())));
+        }
+    }
+    hit
+}
+
+/// Just looking: how the campaign stands.
+fn look(ctx: &egui::Context, g: &mut Game) {
+    let Some(mut i) = g.look else { return };
+    let mut shut = false;
+    let wide = (middle(ctx).width() - 120.0).min(760.0);
+    egui::Area::new("chart".into()).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).order(egui::Order::Foreground).show(ctx, |ui| {
+        frame().fill(PANEL.to_opaque()).inner_margin(Margin::symmetric(26, 20)).show(ui, |ui| {
+            ui.set_width(wide);
+            ui.label(RichText::new(format!("{} of {} islands are yours", g.sim.chart.held(), g.sim.chart.isles.len())).heading().color(GOLD));
+            i = sea(ui, &g.sim, i, wide).unwrap_or(i);
+            about(ui, &g.sim, i);
+            ui.add_space(8.0);
+            ui.vertical_centered(|ui| shut = ui.add_sized([240.0, 34.0], egui::Button::new("Back to the land")).clicked());
+        });
+    });
+    g.look = (!shut).then_some(i);
+}
+
+/// An island is won: where to next, who leads the landing, and who stays. Or the whole campaign is.
+fn chart(ctx: &egui::Context, g: &mut Game) {
+    let Some(mut v) = g.voyage else { return };
+    let (go, stay) = g.sim.retinue();
+    let c = &g.sim.chart;
+    let (Some(now), done) = (c.isle().cloned(), c.complete()) else { return };
+    let mut show = g.look.or(v.to).unwrap_or(c.here as usize);
+    let (mut sail, mut rest, mut anew) = (false, false, false);
+    let peace = g.sim.saga.peace;
+    let m = middle(ctx);
+    let wide = ((m.width() - 130.0) * 0.56).min(700.0);
+    let side = (m.width() - 130.0 - wide).min(430.0);
+    egui::Area::new("voyage".into()).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).order(egui::Order::Foreground).show(ctx, |ui| {
+        frame().fill(PANEL.to_opaque()).inner_margin(Margin::symmetric(26, 20)).show(ui, |ui| {
+            ui.set_width(wide + side + 24.0);
+            if done {
+                ui.vertical_centered(|ui| {
+                    ui.label(RichText::new("All the islands are yours").size(38.0).color(GOLD));
+                    let years = g.sim.saga.isles.iter().map(|i| i.years).sum::<f32>() + g.sim.day / YEAR;
+                    let fell = g.sim.saga.roll.iter().filter(|l| l.end == End::Fell).count();
+                    ui.label(format!("The campaign is won, after {years:.0} years on {} islands. {}", c.isles.len(), match fell { 0 => "None of your captains fell.".into(), 1 => "One captain fell on the way.".into(), n => format!("{n} captains fell on the way.") }));
+                });
+            } else {
+                ui.label(RichText::new(format!("{} is yours", now.name)).size(34.0).color(GOLD));
+            }
+            ui.horizontal_top(|ui| {
+                ui.vertical(|ui| {
+                    ui.set_width(wide);
+                    if let Some(i) = sea(ui, &g.sim, show, wide) {
+                        show = i;
+                    }
+                    about(ui, &g.sim, show);
+                });
+                ui.add_space(8.0);
+                ui.vertical(|ui| {
+                    ui.set_width(side);
+                    if done {
+                        ui.label(RichText::new("Who was there at the end").color(DIM));
+                        go.iter().chain(&stay).for_each(|&x| { ui.label(mate(&g.sim, x)); });
+                        return;
+                    }
+                    ui.label(RichText::new("Who leads the landing, and who stays?").color(DIM));
+                    egui::ScrollArea::vertical().max_height((m.height() - 330.0).max(160.0)).show(ui, |ui| {
+                        for (&x, sails) in go.iter().map(|x| (x, true)).chain(stay.iter().map(|x| (x, false))) {
+                            ui.label(mate(&g.sim, x));
+                            ui.horizontal(|ui| {
+                                ui.add_space(12.0);
+                                if sails && ui.radio(v.lead == Some(x), "Leads").clicked() {
+                                    v.lead = Some(x);
+                                    v.steward = v.steward.filter(|&w| w != x);
+                                }
+                                if ui.radio(v.steward == Some(x), "Steward here").clicked() && (!sails || go.len() > 1) {
+                                    v.steward = Some(x);
+                                    if v.lead == Some(x) {
+                                        v.lead = go.iter().copied().find(|&o| o != x);
+                                    }
+                                }
+                                if !sails {
+                                    ui.label(RichText::new("stays either way").small().color(DIM));
+                                }
+                            });
+                        }
+                    });
+                    if ui.radio(v.steward.is_none(), "No steward here").clicked() {
+                        v.steward = None;
+                    }
+                    let n = now.boon.amount(v.steward.map(|w| g.sim.stewardship(w)));
+                    ui.add_space(4.0);
+                    ui.label(RichText::new(format!("{} will send {} to every landing. The more its steward has learned, the more it sends.", now.name, now.boon.words(n))).small().color(GOLD));
+                });
+            });
+            ui.add_space(10.0);
+            ui.vertical_centered(|ui| {
+                if done {
+                    anew = ui.add_sized([340.0, 40.0], egui::Button::new(RichText::new("Begin another campaign").size(22.0))).clicked();
+                } else {
+                    let to = v.to.map(|i| c.isles[i].name.clone());
+                    let text = to.as_ref().map_or("Choose an island on the chart".into(), |t| format!("Sail for {t}"));
+                    sail = ui.add_enabled_ui(to.is_some(), |ui| ui.add_sized([340.0, 40.0], egui::Button::new(RichText::new(text).size(22.0))).clicked()).inner;
+                }
+                rest = ui.add_sized([340.0, 34.0], egui::Button::new(if peace || done { "Stay a while" } else { "Stay a while, and make peace" })).on_hover_text("You can open this again from the menu.").clicked();
+            });
+        });
+    });
+    // Islands that cannot be reached may be looked at, but not sailed to.
+    v.to = g.sim.chart.in_reach(show).then_some(show);
+    g.look = Some(show);
+    g.voyage = Some(v);
+    if rest {
+        g.stay();
+    }
+    if anew {
+        g.save(true);
+        (g.voyage, g.mode, g.sel, g.follow) = (None, Mode::Title, Sel::None, false);
+    }
+    if sail {
+        // The land as it was left is kept beside the save.
+        g.save(true);
+        Game::keep_old_save();
+        g.sail();
+        g.save(false);
+    }
+}
+
 /// All is lost: what now?
 fn fallen(ctx: &egui::Context, g: &mut Game) {
     let isles = g.sim.saga.isles.len();
@@ -225,7 +459,17 @@ fn retinue(ui: &mut egui::Ui, g: &mut Game, next: &mut Option<Sel>) {
     let s = &g.sim;
     ui.label(RichText::new("Your retinue").heading().color(GOLD));
     let n = s.saga.isles.len();
-    ui.label(RichText::new(match n { 0 => "On your first island.".into(), n => format!("On your {} island.", nth(n + 1)) }).small().color(DIM));
+    match s.chart.isle() {
+        Some(i) => {
+            ui.label(RichText::new(format!("On {}. {} of {} islands are yours.", i.name, s.chart.held(), s.chart.isles.len())).small().color(DIM));
+            if link(ui, "See the sea chart") {
+                g.look = Some(s.chart.here as usize);
+            }
+        }
+        None => {
+            ui.label(RichText::new(match n { 0 => "On your first island.".into(), n => format!("On your {} island.", nth(n + 1)) }).small().color(DIM));
+        }
+    }
     egui::ScrollArea::vertical().max_height(520.0).show(ui, |ui| {
         ui.set_width(380.0);
         let head = |ui: &mut egui::Ui, t: &str| {
@@ -286,7 +530,7 @@ fn retinue(ui: &mut egui::Ui, g: &mut Game, next: &mut Option<Sel>) {
             head(ui, "Roll of honour");
             for l in s.saga.roll.iter().rev() {
                 ui.label(RichText::new(&l.name).color(INK));
-                let how = match l.end { End::Fell => "Fell in battle at", End::Died => "Died at", End::Settled => "Settled at" };
+                let how = match l.end { End::Fell => "Fell in battle at", End::Died => "Died at", End::Settled => "Settled at", End::Steward => "Stayed as steward at" };
                 let place = if l.isle as usize == n { String::new() } else { format!(" on the {} island", nth(l.isle as usize + 1)) };
                 let mut what = l.what.clone();
                 what[..1].make_ascii_uppercase();
@@ -1556,6 +1800,9 @@ fn help(ctx: &egui::Context, g: &mut Game) {
             ui.label(RichText::new("Welcome").size(34.0).color(GOLD));
             ui.label("One village looks to you, and a captain is waiting by the fire. Everyone you see has a name, a family and work to do.");
             ui.label("Choose your captain below, then right-click another village to send them there. Win two villages in three and you can sail on to another land with your captains, or stay in peace.");
+            if g.sim.chart.on() {
+                ui.label(format!("This is the first of {} islands. Win them all to win the campaign. The Retinue page has the sea chart.", g.sim.chart.isles.len()));
+            }
             ui.label(if g.sim.deadly() { "This is war: if another lord wins two villages in three before you do, or takes your last hamlet, all is lost." } else { "There is no hurry, and you cannot lose." });
             ui.add_space(8.0);
             egui::Grid::new("keys").num_columns(2).spacing([24.0, 5.0]).show(ui, |ui| {
@@ -1577,8 +1824,8 @@ fn help(ctx: &egui::Context, g: &mut Game) {
 const RIVALS: [(Rivals, &str, &str); 4] = [
     (Rivals::None, "Alone", "No other lords. Every village is free to choose you."),
     (Rivals::Neighbourly, "Neighbours", "Three other lords, who only court free villages."),
-    (Rivals::Contested, "Rivals", "Three other lords with plans of their own. They join forces, march on your villages and come to the aid of theirs. You only see their hosts near your own people."),
-    (Rivals::War, "War", "The other lords want the whole land, and do not stop until one of you has won it. This one can be lost."),
+    (Rivals::Contested, "Rivals", "Three other lords with plans of their own. They join forces, march on your villages and come to the aid of theirs. You only see their hosts near your own people. Win eight islands to win the campaign."),
+    (Rivals::War, "War", "The other lords want the whole land, and do not stop until one of you has won it. An island can be lost. Win all eight to win the campaign."),
 ];
 fn rivals(ui: &mut egui::Ui, g: &mut Game) {
     for (r, n, t) in RIVALS {
@@ -1852,6 +2099,60 @@ mod tests {
         assert!(g.fallen && g.mode == Mode::Play);
         click(&ctx, &mut g, "Try this land again");
         assert!(!g.fallen && !g.sim.lost(g.me) && g.sim.rivals == Rivals::War && g.sim.holdings(g.me) == 1 && g.sim.world.seed == 7);
+    }
+
+    #[test]
+    fn a_campaign_from_the_chart_to_the_end() {
+        let (ctx, _) = game();
+        let mut g = Game::new(Sim::new(7, Rivals::Contested));
+        (g.size, g.mode) = (glam::vec2(W, H), Mode::Play);
+        let v = g.sim.villages.iter().position(|v| v.realm == PLAYER).unwrap();
+        g.sim.raise_captain(v, PLAYER).unwrap();
+        // Just looking: time stands still, and goes on afterwards.
+        g.sel = Sel::Retinue;
+        click(&ctx, &mut g, "See the sea chart");
+        assert!(g.look == Some(0));
+        let t = g.sim.ticks;
+        (0..20).for_each(|_| g.update(0.1));
+        assert_eq!(g.sim.ticks, t);
+        click(&ctx, &mut g, "Back to the land");
+        (0..20).for_each(|_| g.update(0.1));
+        assert!(g.look.is_none() && g.sim.ticks > t);
+        // Won: one leads and the other stays, and never the same for both.
+        (g.sel, g.sim.won, g.sim.chart.isles[0].won) = (Sel::None, true, true);
+        g.update(0.01);
+        let p = g.voyage.unwrap();
+        assert!(p.to.is_some_and(|i| g.sim.chart.in_reach(i)) && p.lead.is_some() && p.steward.is_some() && p.lead != p.steward);
+        click(&ctx, &mut g, "No steward here");
+        assert!(g.voyage.unwrap().steward.is_none());
+        click(&ctx, &mut g, "Steward here");
+        let p = g.voyage.unwrap();
+        assert!(p.steward.is_some() && p.lead.is_some() && p.lead != p.steward);
+        // Islands that are too far off can be looked at, but nobody sails there.
+        let names: Vec<String> = g.sim.chart.isles.iter().map(|i| i.name.clone()).collect();
+        let (far, near) = ((1..names.len()).find(|&i| !g.sim.chart.in_reach(i)).unwrap(), *g.sim.chart.choices().last().unwrap());
+        let choose = |g: &mut Game, i: usize| {
+            pass(&ctx, g, vec![]);
+            let at = pass(&ctx, g, vec![]).iter().find(|s| s.0 == names[i]).unwrap().1 - vec2(0.0, 30.0);
+            press(&ctx, g, at, true);
+            press(&ctx, g, at, false);
+        };
+        choose(&mut g, far);
+        assert!(g.voyage.unwrap().to.is_none());
+        pass(&ctx, &mut g, vec![]);
+        assert!(pass(&ctx, &mut g, vec![]).iter().any(|s| s.0 == "Choose an island on the chart"));
+        choose(&mut g, near);
+        assert!(g.voyage.unwrap().to == Some(near));
+        // As the button does, but without touching the player's saves.
+        g.sail();
+        assert!(g.sim.chart.here as usize == near && g.sim.chart.isles[0].steward.is_some() && g.voyage.is_none() && g.look.is_none());
+        g.sim.chart.isles.iter_mut().for_each(|i| i.won = true);
+        g.sim.won = true;
+        g.update(0.01);
+        pass(&ctx, &mut g, vec![]);
+        assert!(pass(&ctx, &mut g, vec![]).iter().any(|s| s.0 == "All the islands are yours"));
+        click(&ctx, &mut g, "Stay a while");
+        assert!(g.voyage.is_none() && g.look.is_none());
     }
 
     #[test]

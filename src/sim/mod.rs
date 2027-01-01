@@ -2,6 +2,7 @@
 pub mod alarm;
 mod burial;
 pub mod captain;
+pub mod chart;
 pub mod command;
 mod band;
 pub mod craft;
@@ -267,6 +268,7 @@ pub enum Sky { Clear, Cloudy, Rain, Mist, Snow }
 pub enum Rivals { None, Neighbourly, Contested, War }
 
 pub use captain::Knack;
+pub use chart::{Chart, Hold};
 pub use command::{Answer, Command};
 pub use craft::{Craft, Make, Makeshift, Missile, Part, Wall};
 pub use band::{Band, FOLLOW};
@@ -324,8 +326,10 @@ pub struct Sim {
     pub band: Band,
     /// What the villages give their soldiers. Saves up to 0.1.14 have none.
     pub shops: Shops,
-    /// Weapons dropped in battle. Saves up to 0.1.17 have none. Anything new goes after this.
+    /// Weapons dropped in battle. Saves up to 0.1.17 have none.
     pub spoils: Spoils,
+    /// The islands of a campaign. Saves up to 0.1.17 have none. Anything new goes after this.
+    pub chart: Chart,
     #[serde(skip)]
     pub lords: Vec<lords::Lord>,
     #[serde(skip)]

@@ -272,6 +272,8 @@ impl ApplicationHandler for App {
                     KeyCode::Escape => {
                         if g.ask.is_some() {
                             g.ask = None;
+                        } else if g.look.is_some() {
+                            g.look = None;
                         } else if g.help {
                             g.help = false;
                             g.paused = false;

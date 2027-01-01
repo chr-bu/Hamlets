@@ -164,7 +164,8 @@ fn sailing_on_can_be_drawn() {
         return println!("no graphics card, nothing drawn");
     }
     let (mut gpu, _) = crate::gfx::Gpu::new(&inst, None);
-    let mut g = Game::new(Sim::new(7, Rivals::None));
+    let mut g = Game::new(Sim::new(7, Rivals::Contested));
+    g.sim.chart.isles[0].won = true;
     (g.size, g.mode, g.paused) = (vec2(1200.0, 800.0), Mode::Play, true);
     let ctx = egui::Context::default();
     crate::ui::setup(&ctx);

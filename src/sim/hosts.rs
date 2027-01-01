@@ -407,6 +407,7 @@ impl Sim {
                 self.won = true;
                 let c = self.villages.iter().find(|v| v.realm == first).unwrap().c;
                 self.tell(What::Rule, c, None, &[first], "The balance has tipped: most of the land looks to you.".into());
+                self.isle_won(c);
             }
         }
     }
