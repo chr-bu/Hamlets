@@ -19,8 +19,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache@v4
+      - uses: actions/checkout@v5
+      - uses: actions/cache/restore@v5
+        id: kept
         with:
           path: |
             ~/.cargo/registry
@@ -28,6 +29,14 @@ jobs:
           key: ${{ runner.os }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
           restore-keys: ${{ runner.os }}-${{ hashFiles('Cargo.lock') }}-
       - run: cargo test --release --no-run
+      # Kept even if a test fails, so that the next run need not build everything again.
+      - uses: actions/cache/save@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ${{ steps.kept.outputs.cache-primary-key }}
       - run: cargo test --release -- --nocapture --test-threads=4
+        timeout-minutes: 30
         env:
           RAYON_NUM_THREADS: 1

@@ -21,12 +21,29 @@ use rayon::prelude::*;
 
 /// A land as it is on the first day. It is made once, and copied for everybody else who asks for the same one.
 fn land(seed: u32, rivals: Rivals) -> Sim {
-    use std::collections::HashMap;
-    use std::sync::{Arc, Mutex, OnceLock};
-    type Kept = Arc<OnceLock<Vec<u8>>>;
-    static MADE: Mutex<Option<HashMap<(u32, u8), Kept>>> = Mutex::new(None);
-    let kept = MADE.lock().unwrap().get_or_insert_default().entry((seed, rivals as u8)).or_default().clone();
-    decode(kept.get_or_init(|| encode(&Sim::new(seed, rivals)).unwrap())).unwrap()
+    use std::{collections::HashMap, sync::{Arc, Mutex}};
+    static MADE: Mutex<Option<HashMap<(u32, u8), Arc<Vec<u8>>>>> = Mutex::new(None);
+    let key = (seed, rivals as u8);
+    let kept = MADE.lock().unwrap().as_ref().and_then(|m| m.get(&key).cloned());
+    // Nobody waits while a land is made. Whoever makes one may be given another test to run meanwhile, and if that one
+    // waited for the same land, both would wait for ever. At worst a land is made twice.
+    let kept = kept.unwrap_or_else(|| {
+        let new = Arc::new(encode(&Sim::new(seed, rivals)).unwrap());
+        MADE.lock().unwrap().get_or_insert_default().insert(key, new.clone());
+        new
+    });
+    decode(&kept).unwrap()
+}
+
+/// Call people up until a host is this large. The nearest villages help out if there are too few at home.
+fn gather(s: &mut Sim, h: u32, v: usize, size: usize) {
+    let c = s.villages[v].c;
+    let mut from: Vec<usize> = (0..s.villages.len()).collect();
+    from.sort_by(|&a, &b| (s.villages[a].c - c).length().total_cmp(&(s.villages[b].c - c).length()));
+    for o in from {
+        let more = size - s.host(h).unwrap().size();
+        s.muster(h, o, more);
+    }
 }
 
 /// Put a rival host in the player's first village, and let them sort it out.
@@ -45,8 +62,7 @@ fn meeting_in(seed: u32, rivals: Rivals, posture: Posture, ours: usize, theirs: 
             let m = *s.host(h).unwrap().members.last().unwrap();
             s.leave_host(m);
         }
-        let more = n - s.host(h).unwrap().size();
-        s.muster(h, v, more);
+        gather(&mut s, h, v, n);
         assert_eq!(s.host(h).unwrap().size(), n);
     }
     s.host_mut(a).unwrap().posture = posture;

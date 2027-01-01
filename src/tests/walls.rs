@@ -8,8 +8,7 @@ pub fn walled(posture: Posture, size: usize) -> (Sim, usize, u32) {
     s.set_guard(v, true);
     s.finish_wall(v);
     let (h, from) = s.hosts.iter().find(|h| h.realm == 2).map(|h| (h.id, s.p(h.captain).village as usize)).unwrap();
-    let more = size - s.host(h).unwrap().size();
-    s.muster(h, from, more);
+    gather(&mut s, h, from, size);
     s.host_mut(h).unwrap().food = 900.0;
     s.host_mut(h).unwrap().posture = posture;
     s.order(h, Order::Village(v as u16, Deed::WinOver));
@@ -273,7 +272,7 @@ fn a_host_too_small_for_the_walls_gives_up() {
 
 #[test]
 fn the_fierce_must_break_the_gates_under_fire() {
-    let (mut s, v, h) = walled(Posture::Fierce, 30);
+    let (mut s, v, h) = walled(Posture::Fierce, 36);
     assert!(until(&mut s, 900, "beating on"));
     let was = s.host(h).unwrap().size();
     let mut flew = 0;

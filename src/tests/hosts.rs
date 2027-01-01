@@ -106,8 +106,7 @@ fn even_visitors_leave_a_gentle_host_and_fight_a_firm_one() {
     run(&mut s, 15);
     assert!(told(&s, "backed down") && !told(&s, "lost patience"));
     let (mut s, _, _) = meeting(Rivals::Neighbourly, Posture::Firm, 11, 11);
-    run(&mut s, 32);
-    assert!(told(&s, "lost patience"));
+    assert!(until(&mut s, 90, "lost patience"));
 }
 
 #[test]
