@@ -5,7 +5,8 @@ What has changed in each release of Hamlets, newest first. The downloads are on 
 
 ## Unreleased
 
-Nothing yet.
+### Changed
+- A new island is made in about half the time.
 
 ## 0.1.17 (2027-01-01)
 

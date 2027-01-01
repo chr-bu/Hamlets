@@ -104,22 +104,27 @@ impl World {
         // Another coast is drawn if the land came out in pieces.
         for go in 0..12u32 {
             let coast = seed ^ (go * 0x5_1f3b);
-            height.par_chunks_mut(N).enumerate().for_each(|(z, row)| {
-                for (x, h) in row.iter_mut().enumerate() {
-                    *h = base_height(x as f32, z as f32, coast, &isle);
+            let draw = |height: &mut [f32], from: usize, step: usize| height.par_chunks_mut(N).enumerate().skip(from).step_by(step).for_each(|(z, row)| {
+                let mut c = Corners::new();
+                for (x, h) in row.iter_mut().enumerate().skip(from).step_by(step) {
+                    *h = base_height(&mut c, x as f32, z as f32, coast, &isle);
                 }
             });
+            // First only the points that `mainland` looks at.
+            draw(&mut height, N / COARSE / 2, N / COARSE);
             let (main, all) = mainland(&height);
-            if main.iter().filter(|m| **m).count() * 100 >= all * 93 {
+            if main.iter().filter(|m| **m).count() * 100 >= all * 93 || go == 11 {
+                draw(&mut height, 0, 1);
                 break;
             }
         }
         erode(&mut height, seed);
         let mut moist = vec![0f32; N * N];
         moist.par_chunks_mut(N).enumerate().for_each(|(z, row)| {
+            let mut c = Corners::new();
             for (x, m) in row.iter_mut().enumerate() {
                 let (x, z) = (x as f32, z as f32);
-                *m = (fbm(x / 170.0, z / 170.0, 4, seed ^ 77) * 0.9 + 0.5).clamp(0.0, 1.0);
+                *m = (c.fbm(0, x / 170.0, z / 170.0, 4, seed ^ 77) * 0.9 + 0.5).clamp(0.0, 1.0);
             }
         });
         let mut w = World {
@@ -580,6 +585,30 @@ impl World {
                 self.nav[z * NAV + x] = self.nav_cost(x, z);
             }
         }
+        self.find_regions();
+    }
+    /// The same when nothing has changed but the bridges from number `from` on. `raw` is what it costs to walk everywhere,
+    /// before the pockets are left out.
+    pub fn nav_over_bridges(&mut self, raw: &mut [f32], from: usize) {
+        if from == self.bridges.len() {
+            return;
+        }
+        for b in &self.bridges[from..] {
+            let r = Vec2::splat(b.len * 0.5 + 6.0);
+            let (lo, hi) = (((b.p - r) / NAVC).max(Vec2::ZERO), ((b.p + r) / NAVC).min(Vec2::splat(NAV as f32 - 1.0)));
+            for z in lo.y as usize..=hi.y as usize {
+                for x in lo.x as usize..=hi.x as usize {
+                    raw[z * NAV + x] = self.nav_cost(x, z);
+                }
+            }
+        }
+        self.nav.copy_from_slice(raw);
+        self.find_regions();
+    }
+    pub fn walking_costs(&self) -> Vec<f32> {
+        (0..NAV * NAV).map(|i| self.nav_cost(i % NAV, i / NAV)).collect()
+    }
+    fn find_regions(&mut self) {
         self.region.fill(0);
         let mut id = 0u16;
         let mut stack = vec![];
@@ -848,21 +877,21 @@ pub fn on_mainland(main: &[bool], p: Vec2) -> bool {
     main[c(p.y) * COARSE + c(p.x)]
 }
 
-fn base_height(x: f32, z: f32, seed: u32, isle: &Isle) -> f32 {
+fn base_height(corners: &mut Corners, x: f32, z: f32, seed: u32, isle: &Isle) -> f32 {
     let (nx, nz) = (x / SIZE * 2.0 - 1.0, z / SIZE * 2.0 - 1.0);
-    let wx = nx + 0.16 * fbm(nx * 2.1 + 3.0, nz * 2.1, 4, seed ^ 11);
-    let wz = nz + 0.16 * fbm(nx * 2.1, nz * 2.1 + 7.0, 4, seed ^ 12);
-    let c = (isle.inland(vec2(wx, wz)) + 0.42 * fbm(nx * 2.6, nz * 2.6, 5, seed ^ 13)).max(isle.neck(vec2(wx, wz)));
+    let wx = nx + 0.16 * corners.fbm(0, nx * 2.1 + 3.0, nz * 2.1, 4, seed ^ 11);
+    let wz = nz + 0.16 * corners.fbm(4, nx * 2.1, nz * 2.1 + 7.0, 4, seed ^ 12);
+    let c = (isle.inland(vec2(wx, wz)) + 0.42 * corners.fbm(8, nx * 2.6, nz * 2.6, 5, seed ^ 13)).max(isle.neck(vec2(wx, wz)));
     // Always sea at the rim.
-    let c = c.min(isle.channel(vec2(wx, wz))) - 1.5 * sstep(0.74, 1.0, nx.abs().max(nz.abs()) + 0.22 * fbm(nx * 4.0, nz * 4.0 + 3.0, 4, seed ^ 14));
+    let c = c.min(isle.channel(vec2(wx, wz))) - 1.5 * sstep(0.74, 1.0, nx.abs().max(nz.abs()) + 0.22 * corners.fbm(13, nx * 4.0, nz * 4.0 + 3.0, 4, seed ^ 14));
     let high = isle.shape == Shape::Highlands;
     if c < 0.0 {
         return (c * 55.0).max(-16.0);
     }
     let land = sstep(0.0, 0.42, c);
-    let hills = (fbm(nx * 6.0, nz * 6.0, 5, seed ^ 21) * 0.5 + 0.5).max(0.0);
-    let ridge = 1.0 - fbm(wx * 3.4, wz * 3.4, 5, seed ^ 31).abs() * 2.0;
-    let where_m = sstep(0.05, 0.45, fbm(nx * 1.7 + 5.0, nz * 1.7, 3, seed ^ 41) + if high { 0.42 } else { 0.12 });
+    let hills = (corners.fbm(17, nx * 6.0, nz * 6.0, 5, seed ^ 21) * 0.5 + 0.5).max(0.0);
+    let ridge = 1.0 - corners.fbm(22, wx * 3.4, wz * 3.4, 5, seed ^ 31).abs() * 2.0;
+    let where_m = sstep(0.05, 0.45, corners.fbm(27, nx * 1.7 + 5.0, nz * 1.7, 3, seed ^ 41) + if high { 0.42 } else { 0.12 });
     c.min(0.05) * 20.0 + land * (1.5 + hills * hills * 15.0) + sstep(0.35, 1.0, land) * where_m * ridge.max(0.0).powf(1.7) * if high { 64.0 } else { 52.0 }
 }
 

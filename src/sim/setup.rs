@@ -149,6 +149,7 @@ impl Sim {
             }
         }
         let n = self.villages.len();
+        let mut raw = self.world.walking_costs();
         let mut done = vec![];
         for a in 0..n {
             let mut o: Vec<usize> = (0..n).filter(|&b| b != a).collect();
@@ -160,7 +161,7 @@ impl Sim {
                 }
                 done.push((a.min(b), a.max(b)));
                 let to = self.villages[b].c;
-                self.road(a, b, to);
+                self.road(a, b, to, &mut raw);
             }
         }
         // Whoever is still cut off gets a road, and with it a bridge, from the nearest who is not.
@@ -171,7 +172,7 @@ impl Sim {
             gaps.sort_by(|a, b| far(a).total_cmp(&far(b)));
             let Some(&(a, b)) = gaps.first() else { break };
             let to = self.villages[b].c;
-            self.road(a, b, to);
+            self.road(a, b, to, &mut raw);
         }
         // Behind cliffs that no bridge gets past there is no village after all.
         let on: Vec<bool> = {
@@ -189,12 +190,13 @@ impl Sim {
         }
     }
 
-    fn road(&mut self, a: usize, b: usize, to: Vec2) {
+    fn road(&mut self, a: usize, b: usize, to: Vec2, raw: &mut [f32]) {
         let c = self.villages[a].c;
         if let Some(mut path) = self.world.path(&mut self.search, c, to, true) {
             path.insert(0, c);
+            let had = self.world.bridges.len();
             self.world.lay_road(&path);
-            self.world.build_nav();
+            self.world.nav_over_bridges(raw, had);
             self.villages[a].near.push(b as u16);
             self.villages[b].near.push(a as u16);
         }

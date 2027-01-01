@@ -3,7 +3,7 @@ use super::*;
 
 #[test]
 fn a_fierce_captain_puts_the_smith_to_swords_and_the_host_takes_them_up() {
-    let mut s = Sim::new(7, Rivals::None);
+    let mut s = land(7, Rivals::None);
     assert!(s.craft.towns.iter().filter(|t| t.mine.is_some()).count() >= 2);
     let v = s.villages.iter().position(|v| v.realm == PLAYER).unwrap();
     let h = s.hosts[0].id;
@@ -31,7 +31,7 @@ fn a_fierce_captain_puts_the_smith_to_swords_and_the_host_takes_them_up() {
 
 #[test]
 fn a_rack_full_of_weapons_is_handed_out_in_one_entry() {
-    let mut s = Sim::new(7, Rivals::None);
+    let mut s = land(7, Rivals::None);
     let v = s.villages.iter().position(|v| v.realm == PLAYER).unwrap();
     s.craft.towns[v].stock = vec![0, 3, 2];
     s.tick();
@@ -67,7 +67,7 @@ fn captains_keep_out_of_reach_in_a_fight() {
 
 #[test]
 fn a_wounded_captain_leads_on_and_learns() {
-    let mut s = Sim::new(7, Rivals::None);
+    let mut s = land(7, Rivals::None);
     let h = s.hosts[0].id;
     let c = s.hosts[0].captain;
     // Most blows that bring a captain down only wound them.
@@ -93,7 +93,7 @@ fn a_wounded_captain_leads_on_and_learns() {
 #[test]
 fn a_renowned_captain_who_falls_gets_a_monument() {
     let fall = |known: f32| {
-        let mut s = Sim::new(7, Rivals::None);
+        let mut s = land(7, Rivals::None);
         let c = s.hosts[0].captain;
         s.skills.insert(c, vec![0.1, known]);
         while s.p(c).dead.is_none() {
@@ -128,7 +128,7 @@ fn a_renowned_captain_who_falls_gets_a_monument() {
 fn experience_makes_captains_better() {
     // The same march, and the same village to win, with and without it.
     let time = |known: Vec<f32>| {
-        let mut s = Sim::new(7, Rivals::None);
+        let mut s = land(7, Rivals::None);
         let (h, c) = (s.hosts[0].id, s.hosts[0].captain);
         s.skills.insert(c, known);
         s.host_mut(h).unwrap().food = 500.0;

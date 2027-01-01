@@ -18,13 +18,23 @@ mod walls;
 use super::*;
 use rayon::prelude::*;
 
+/// A land as it is on the first day. It is made once, and copied for everybody else who asks for the same one.
+fn land(seed: u32, rivals: Rivals) -> Sim {
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex, OnceLock};
+    type Kept = Arc<OnceLock<Vec<u8>>>;
+    static MADE: Mutex<Option<HashMap<(u32, u8), Kept>>> = Mutex::new(None);
+    let kept = MADE.lock().unwrap().get_or_insert_default().entry((seed, rivals as u8)).or_default().clone();
+    decode(kept.get_or_init(|| encode(&Sim::new(seed, rivals)).unwrap())).unwrap()
+}
+
 /// Put a rival host in the player's first village, and let them sort it out.
 fn meeting(rivals: Rivals, posture: Posture, ours: usize, theirs: usize) -> (Sim, u32, u32) {
     meeting_in(7, rivals, posture, ours, theirs)
 }
 
 fn meeting_in(seed: u32, rivals: Rivals, posture: Posture, ours: usize, theirs: usize) -> (Sim, u32, u32) {
-    let mut s = Sim::new(seed, rivals);
+    let mut s = land(seed, rivals);
     let home = s.villages.iter().position(|v| v.realm == PLAYER).unwrap();
     let c = s.villages[home].c;
     let a = s.hosts.iter().find(|h| h.realm == PLAYER).unwrap().id;
@@ -69,4 +79,13 @@ fn until(s: &mut Sim, seconds: usize, w: &str) -> bool {
         run(s, 1);
         told(s, w)
     })
+}
+
+#[test]
+fn a_copied_land_plays_like_a_new_one() {
+    let (mut a, mut b) = (Sim::new(7, Rivals::Contested), land(7, Rivals::Contested));
+    (0..600).for_each(|_| a.tick());
+    (0..600).for_each(|_| b.tick());
+    let same = |f: fn(&Sim) -> Vec<u32>| f(&a) == f(&b);
+    assert!(same(|s| s.villages.iter().map(|v| v.food.to_bits()).collect()) && same(|s| s.people.iter().map(|p| p.pos.x.to_bits()).collect()));
 }

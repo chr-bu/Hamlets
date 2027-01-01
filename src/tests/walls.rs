@@ -3,7 +3,7 @@ use super::*;
 
 /// The player's first village, with walls all round and a host of Macbeth's sent against it.
 pub fn walled(posture: Posture, size: usize) -> (Sim, usize, u32) {
-    let mut s = Sim::new(7, Rivals::Neighbourly);
+    let mut s = land(7, Rivals::Neighbourly);
     let v = s.villages.iter().position(|v| v.realm == PLAYER).unwrap();
     s.set_guard(v, true);
     s.finish_wall(v);
@@ -31,7 +31,7 @@ pub fn walled(posture: Posture, size: usize) -> (Sim, usize, u32) {
 #[test]
 fn walls_leave_every_road_open() {
     for seed in [7, 23] {
-        let mut s = Sim::new(seed, Rivals::None);
+        let mut s = land(seed, Rivals::None);
         for v in 0..s.villages.len() {
             let c = s.villages[v].c;
             s.set_guard(v, true);
@@ -54,7 +54,7 @@ fn walls_leave_every_road_open() {
 
 #[test]
 fn a_village_raises_its_own_walls() {
-    let mut s = Sim::new(7, Rivals::None);
+    let mut s = land(7, Rivals::None);
     let v = s.villages.iter().position(|v| v.realm == PLAYER).unwrap();
     s.set_guard(v, true);
     let mut days = 0;
@@ -110,7 +110,7 @@ fn walls_turn_away_everybody_but_the_fierce() {
 
 /// A village whose gates are shut, and a host of ours that wants to go from one side of it to the other.
 fn gates_between(seed: u32, posture: Posture, shut: bool) -> (Sim, usize, u32, glam::Vec2) {
-    let mut s = Sim::new(seed, Rivals::None);
+    let mut s = land(seed, Rivals::None);
     let h = s.hosts[0].id;
     let home = s.villages.iter().position(|v| v.realm == PLAYER).unwrap();
     for v in (0..s.villages.len()).filter(|&v| v != home) {
@@ -211,7 +211,7 @@ fn a_host_stops_where_there_is_no_way_round_shut_gates() {
 #[test]
 fn the_bell_brings_everybody_in_before_the_first_blow() {
     [7u32, 11, 23, 42].into_par_iter().for_each(|seed| {
-        let mut s = Sim::new(seed, Rivals::Neighbourly);
+        let mut s = land(seed, Rivals::Neighbourly);
         let v = s.villages.iter().position(|v| v.realm == PLAYER).unwrap();
         // In the middle of a working day, with people out in the fields.
         run(&mut s, 60);
@@ -295,7 +295,7 @@ fn walls_rise_faster_under_a_captain() {
     let days = |stay: bool, works: f32| {
         // Over a few lands, since it also matters what else people have to do.
         let each: Vec<(f32, f32)> = [3, 7, 11, 23, 42].into_par_iter().map(|seed| {
-        let mut s = Sim::new(seed, Rivals::None);
+        let mut s = land(seed, Rivals::None);
         let v = s.villages.iter().position(|v| v.realm == PLAYER).unwrap();
         let (h, c) = (s.hosts[0].id, s.hosts[0].captain);
         s.skills.insert(c, vec![0.0, 0.0, 0.0, works]);
@@ -394,7 +394,7 @@ fn a_walled_village_puts_up_with_gentle_guests_only() {
 #[test]
 fn days_to_wall_in() {
     let l: Vec<(usize, f32, usize)> = [(7u32, 0usize), (7, 5), (23, 3), (42, 2)].into_par_iter().map(|(seed, v)| {
-        let mut s = Sim::new(seed, Rivals::None);
+        let mut s = land(seed, Rivals::None);
         let from = s.day;
         s.set_guard(v, true);
         while !s.town(v).walled() && s.day < from + 14.0 {
@@ -409,7 +409,7 @@ fn days_to_wall_in() {
 /// Woodcutters are seen at work whether the village needs timber or not, and poles come from trees.
 #[test]
 fn people_are_seen_chopping_wood() {
-    let mut s = Sim::new(7, Rivals::None);
+    let mut s = land(7, Rivals::None);
     let v = 0;
     s.set_guard(v, true);
     let (mut chop, mut split, mut fell, mut hauled) = (0, 0, 0, 0);

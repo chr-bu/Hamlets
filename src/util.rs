@@ -75,6 +75,46 @@ pub fn fbm(mut x: f32, mut y: f32, oct: u32, seed: u32) -> f32 {
     s / n
 }
 
+/// The corners of the noise that were worked out last, by where they are used. Neighbouring points mostly share them,
+/// which makes drawing a whole land several times as fast, and not a hair different.
+pub struct Corners(Vec<(i32, i32, u32, [(f32, f32); 4])>);
+impl Corners {
+    pub fn new() -> Self {
+        Corners(vec![(i32::MIN, 0, 0, [(0.0, 0.0); 4]); 48])
+    }
+    fn noise(&mut self, slot: usize, x: f32, y: f32, seed: u32) -> f32 {
+        let (xi, yi) = (x.floor(), y.floor());
+        let (fx, fy) = (x - xi, y - yi);
+        let (xi, yi) = (xi as i32, yi as i32);
+        let m = &mut self.0[slot];
+        if (m.0, m.1, m.2) != (xi, yi, seed) {
+            let g = |ix: i32, iy: i32| {
+                let a = hash2(ix, iy, seed) * std::f32::consts::TAU;
+                (a.cos(), a.sin())
+            };
+            *m = (xi, yi, seed, [g(xi, yi), g(xi + 1, yi), g(xi, yi + 1), g(xi + 1, yi + 1)]);
+        }
+        let g = |k: usize, dx: f32, dy: f32| m.3[k].0 * dx + m.3[k].1 * dy;
+        let q = |t: f32| t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+        let (u, v) = (q(fx), q(fy));
+        let a = lerp(g(0, fx, fy), g(1, fx - 1.0, fy), u);
+        let b = lerp(g(2, fx, fy - 1.0), g(3, fx - 1.0, fy - 1.0), u);
+        lerp(a, b, v) * 1.5
+    }
+    /// The same as `fbm`. Every place that asks has its own slots, one for each octave.
+    pub fn fbm(&mut self, slot: usize, mut x: f32, mut y: f32, oct: u32, seed: u32) -> f32 {
+        let (mut a, mut s, mut n) = (0.5, 0.0, 0.0);
+        for i in 0..oct {
+            s += self.noise(slot + i as usize, x, y, seed.wrapping_add(i * 101)) * a;
+            n += a;
+            a *= 0.5;
+            x = x * 2.03 + 17.1;
+            y = y * 2.03 - 9.7;
+        }
+        s / n
+    }
+}
+
 pub fn lerp(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
 }
@@ -87,4 +127,18 @@ pub fn turn(a: f32, b: f32, m: f32) -> f32 {
     use std::f32::consts::{PI, TAU};
     let d = (b - a + PI).rem_euclid(TAU) - PI;
     a + d.clamp(-m, m)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn remembered_corners_make_no_difference() {
+        let mut c = Corners::new();
+        for k in 0..60_000u32 {
+            let (x, y) = ((k % 300) as f32 * 0.037 - 4.0, (k / 300) as f32 * 0.041 - 3.0);
+            assert!(c.fbm(0, x, y, 5, 9) == fbm(x, y, 5, 9) && c.fbm(5, y, x, 4, k / 7) == fbm(y, x, 4, k / 7));
+        }
+    }
 }

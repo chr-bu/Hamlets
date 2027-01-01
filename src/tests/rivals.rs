@@ -254,15 +254,16 @@ fn a_war_can_be_lost_and_nothing_else_can() {
 /// Whoever sits still in a war is overrun.
 #[test]
 fn the_other_lords_come_for_the_last_hamlet() {
-    let years: Vec<Option<f32>> = [7, 23].into_par_iter().map(|seed| {
+    // The second land only if they do not manage it in the first.
+    let lost = [7, 23].into_iter().any(|seed| {
         let mut s = Sim::new(seed, Rivals::War);
         while s.day < 3.0 * YEAR && !s.lost(PLAYER) {
             s.tick();
         }
-        s.lost(PLAYER).then_some(s.day / YEAR)
-    }).collect();
-    println!("lost after {years:?} years");
-    assert!(years.iter().any(|y| y.is_some_and(|y| y > 1.0)), "{years:?}");
+        println!("land {seed}: lost {} after {:.1} years", s.lost(PLAYER), s.day / YEAR);
+        s.lost(PLAYER) && s.day > YEAR
+    });
+    assert!(lost);
 }
 
 /// Macbeth gets this many villages, the player two, and nobody has the rest.
