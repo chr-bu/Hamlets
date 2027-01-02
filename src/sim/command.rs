@@ -33,8 +33,28 @@ impl Sim {
         let own_host = |s: &Self, h: u32| s.host(h).is_some_and(|h| h.realm == realm && h.regular());
         let own_village = |s: &Self, v: u16| s.villages.get(v as usize).is_some_and(|v| v.realm == realm);
         match c {
-            Command::March(h, o) if own_host(self, h) => return if self.order(h, o) { Answer::Done } else { Answer::No },
-            Command::Bearing(h, p) if own_host(self, h) => self.host_mut(h).unwrap().posture = p,
+            Command::March(h, o) if own_host(self, h) => {
+                // They come back from driving off somebody who is near the village they are winning over. Anything else
+                // they are told makes them forget about it.
+                self.interrupted(h);
+                let back = self.host(h).unwrap().resume.filter(|r| match o {
+                    Order::Attack(t) => self.host(t).is_some_and(|t| (t.pos - self.villages[r.0 as usize].c).length() < alarm::NOTICE),
+                    _ => false,
+                });
+                let done = self.order(h, o);
+                if let Some(h) = self.host_mut(h).filter(|h| done || !h.fighting()) {
+                    h.resume = back;
+                }
+                return if done { Answer::Done } else { Answer::No };
+            }
+            Command::Bearing(id, p) if own_host(self, id) => {
+                let h = self.host_mut(id).unwrap();
+                // Turning fierce, perhaps because of an enemy, is not yet an order to attack the village they are talking to.
+                if p == Posture::Fierce && h.posture != p && h.camped() && matches!(h.order, Order::Village(_, Deed::WinOver)) {
+                    h.order = Order::Hold;
+                }
+                h.posture = p;
+            }
             Command::Force(h, true) if own_host(self, h) => { self.toil.forced.insert(h); }
             Command::Force(h, false) if own_host(self, h) => { self.toil.forced.remove(&h); }
             Command::Wall(v, on) if own_village(self, v) => self.set_guard(v as usize, on),

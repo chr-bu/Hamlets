@@ -51,6 +51,9 @@ pub struct Host {
     /// How many carts follow it. One that has been emptied comes along until the next halt.
     #[serde(skip)]
     pub wagons: usize,
+    /// The village it was winning over when a fight got in the way, and whether it was taking it by force.
+    #[serde(skip)]
+    pub resume: Option<(u16, bool)>,
 }
 
 /// How far from the middle of a village a host still counts as being there.
@@ -162,6 +165,10 @@ impl Host {
             };
         }
         match self.order {
+            // What came of the last errand, for a moment, and then how far they are.
+            Order::Hold if let Some(v) = s.courts(self).filter(|_| self.food > 0.0 && (self.note.is_empty() || self.halted > 12.0)) => {
+                format!("Winning over {}: {:.0} % of the way.", s.villages[v].name, s.courtship(v, self.realm) * 100.0)
+            }
             Order::Hold if !self.note.is_empty() => self.note.clone(),
             Order::Hold => "Awaiting your word.".into(),
             Order::Go(_) => "On the march.".into(),
@@ -192,6 +199,39 @@ impl Sim {
         let each = h.food / h.size() as f32;
         let wants = if self.plays(h.realm) { self.toil.forced.contains(&h.id) && each > LEAN } else { each > LEAN * 3.0 && self.host(foe).is_some_and(|f| !f.path.is_empty()) };
         wants && h.regular() && !h.path.is_empty() && !h.fighting() && !h.besieging()
+    }
+    /// The village a host is winning over. A player's host does so wherever it camps, without being told.
+    pub fn courts(&self, h: &Host) -> Option<usize> {
+        match h.order {
+            Order::Village(v, Deed::WinOver) if h.path.is_empty() => Some(v as usize),
+            Order::Hold if h.camped() && self.plays(h.realm) => {
+                // Those who stand by their lord only put up with the gentle inside their walls.
+                self.village_at(h.pos).filter(|&v| self.villages[v].realm != h.realm && (h.posture == Posture::Gentle || !self.intrudes(h, v)))
+            }
+            _ => None,
+        }
+    }
+    /// A fight gets in the way of winning a village over. It is not forgotten.
+    pub(super) fn interrupted(&mut self, id: u32) {
+        let Some(h) = self.host(id).filter(|h| self.plays(h.realm)) else { return };
+        let asked = if let Order::Village(v, Deed::WinOver) = h.order { Some(v) } else { None };
+        if let Some(v) = asked.or(self.courts(h).map(|v| v as u16)) {
+            let force = asked.is_some() && h.posture == Posture::Fierce;
+            self.host_mut(id).unwrap().resume = Some((v, force));
+        }
+    }
+    /// The fight is won, or there is nobody left to fight: back to the village.
+    fn go_back(&mut self, id: u32) {
+        let Some((v, force)) = self.host_mut(id).and_then(|h| h.resume.take()) else { return };
+        let h = self.host(id).unwrap();
+        if self.villages[v as usize].realm == h.realm || h.fighting() || h.order != Order::Hold {
+            return;
+        }
+        // A captain who turned fierce for the sake of the fight does not turn on the village.
+        let deed = if h.posture == Posture::Fierce && !force { Deed::Visit } else { Deed::WinOver };
+        if deed == Deed::WinOver || !h.at(self.villages[v as usize].c) {
+            self.order(id, Order::Village(v, deed));
+        }
     }
     /// How fast a host marches, next to one with a captain who is new to it.
     fn stride(&self, h: &Host) -> f32 {
@@ -268,6 +308,7 @@ impl Sim {
             weary: 0,
             asked: 0.0,
             wagons: 0,
+            resume: None,
         });
         self.enlist(id, captain);
         self.host_mut(id).unwrap().members.clear();
@@ -743,7 +784,7 @@ impl Sim {
     /// Strength of everybody a realm has sent to win this village, there or in sight of it.
     pub fn pressing(&self, v: usize, realm: u8) -> f32 {
         let c = self.villages[v].c;
-        self.hosts.iter().filter(|h| h.realm == realm && h.order == Order::Village(v as u16, Deed::WinOver) && (h.pos - c).length() < alarm::NOTICE).map(|h| self.might(h)).sum()
+        self.hosts.iter().filter(|h| h.realm == realm && (h.order == Order::Village(v as u16, Deed::WinOver) || self.courts(h) == Some(v)) && (h.pos - c).length() < alarm::NOTICE).map(|h| self.might(h)).sum()
     }
 
     /// What it takes to overawe a village: its people, the weapons on the rack, and the walls.
@@ -799,7 +840,7 @@ impl Sim {
             let hard = if self.hurries(self.host(id).unwrap()) { HUNGER } else { 1.0 };
             let eat = hard * size * 0.8 / DAY * if marching { 1.0 - 0.3 * self.knack(cap, Knack::March) } else { 1.0 };
             // A gentle guest who lends a hand is fed as well.
-            let guest = posture == Posture::Gentle && !marching && matches!(order, Order::Village(_, Deed::WinOver));
+            let guest = posture == Posture::Gentle && !marching && self.courts(self.host(id).unwrap()).is_some();
             let own = near.filter(|&v| self.villages[v].realm == realm || (guest && self.villages[v].food > self.villages[v].folk.len() as f32 * 2.0));
             if let Some(v) = own.filter(|&v| self.villages[v].food > 10.0) {
                 self.villages[v].food -= eat;
@@ -828,8 +869,7 @@ impl Sim {
             self.tell_arms(id);
         }
         // Winning a village over.
-        if let (Order::Village(v, Deed::WinOver), false) = (order, marching) {
-            let v = v as usize;
+        if let Some(v) = self.host(id).filter(|_| !marching).and_then(|h| self.courts(h)) {
             if self.villages[v].realm == realm {
                 self.host_mut(id).unwrap().order = Order::Hold;
                 self.note(id, format!("{} is with us.", self.villages[v].name.clone()));
@@ -838,14 +878,17 @@ impl Sim {
             let (guard, might) = (self.guard_might(v), self.pressing(v, realm).max(might));
             let cowed = might > guard && !self.stands(v);
             let speech = 1.0 + 0.6 * self.knack(cap, Knack::Speech);
-            if posture == Posture::Gentle || (posture == Posture::Firm && cowed) {
+            // Without an order nobody is attacked. Those who cannot press a village talk to it, which the gentle do best.
+            let asked = matches!(order, Order::Village(..));
+            let how = if asked || (posture == Posture::Firm && cowed) { posture } else { Posture::Gentle };
+            if how == Posture::Gentle || (how == Posture::Firm && cowed) {
                 self.learn(cap, Knack::Speech, 0.00012);
             }
             let vil = &mut self.villages[v];
             let own = vil.realm as usize;
-            match posture {
+            match how {
                 Posture::Gentle => {
-                    let k = (0.42 + (size / 40.0).min(0.3)) * speech * loyal::PATIENCE;
+                    let k = (0.42 + (size / 40.0).min(0.3)) * speech * loyal::PATIENCE * if posture == Posture::Gentle { 1.0 } else { 0.5 };
                     vil.hearts[realm as usize] += k;
                     vil.hearts[own] = (vil.hearts[own] - k * 0.45).max(0.0);
                 }
@@ -872,7 +915,7 @@ impl Sim {
             let (mine, theirs) = (vil.hearts[realm as usize], vil.hearts[own]);
             if mine > 45.0 && mine > theirs + 5.0 {
                 self.learn(cap, Knack::Speech, 0.06);
-                self.change_hands(v, realm, cap, if posture == Posture::Gentle { Won::Joined } else { Won::Yielded });
+                self.change_hands(v, realm, cap, if how == Posture::Gentle { Won::Joined } else { Won::Yielded });
                 if let Some(h) = self.host_mut(id) {
                     h.order = Order::Hold;
                 }
@@ -886,10 +929,12 @@ impl Sim {
                     if militia.is_some() {
                         return self.disband(id);
                     }
+                    self.go_back(id);
                 }
                 Some(e) => {
                     if (e - pos).length() < 11.0 {
                         for x in [id, t] {
+                            self.interrupted(x);
                             let h = self.host_mut(x).unwrap();
                             if !h.fighting() {
                                 h.state = State::Fighting;
@@ -993,6 +1038,7 @@ impl Sim {
         }
         if attack {
             self.tell(What::Clash, pos, Some(cap), to, format!("{n} has lost patience and attacks {fnm} in {vn}."));
+            self.interrupted(id);
             self.order(id, Order::Attack(foe_id));
             return true;
         }
@@ -1182,8 +1228,9 @@ impl Sim {
             self.change_hands(v as usize, realm, cap, Won::Taken);
         }
         if mine.is_some() {
-            self.disband(id);
+            return self.disband(id);
         }
+        self.go_back(id);
     }
 
     // ----------------------------------------------------------------- rivals

@@ -19,7 +19,8 @@ fn a_weaker_visitor_backs_down_from_a_gentle_host() {
 fn passing(ours: usize, theirs: usize, seconds: usize, stop: bool, known: bool) -> (Sim, bool, bool) {
     let (mut s, a, b) = meeting(Rivals::Neighbourly, Posture::Gentle, ours, theirs);
     let v = s.villages.iter().position(|v| v.realm == PLAYER).unwrap();
-    s.villages[v].realm = 3; // it belongs to those who rest in it
+    s.villages[v].realm = 3; // it belongs to those who rest in it, and is fond of them
+    s.villages[v].hearts.swap(PLAYER as usize, 3);
     let other = s.villages[v].near[0] as usize;
     s.villages[other].realm = PLAYER; // somewhere to go home to
     s.host_mut(b).unwrap().realm = 3;
@@ -410,4 +411,85 @@ fn a_captain_rides_without_stopping_at_every_step() {
     }
     println!("{on} ticks on the road, {still} of them standing");
     assert!(on > 50 && still * 20 < on);
+}
+
+/// The player's host beside the fire of a free village, and a rival host that keeps to itself.
+fn camped(posture: Posture, ours: usize, theirs: usize) -> (Sim, u32, u32, usize) {
+    let (mut s, a, b) = meeting(Rivals::Neighbourly, posture, ours, theirs);
+    let v = s.villages.iter().position(|v| v.realm == 0).unwrap();
+    let c = s.villages[v].c;
+    place(&mut s, a, c + vec2(4.0, 0.0));
+    (s, a, b, v)
+}
+fn place(s: &mut Sim, h: u32, at: Vec2) {
+    let h = s.host_mut(h).unwrap();
+    (h.pos, h.path, h.order, h.think) = (at, vec![], Order::Hold, 9000.0);
+    h.trail.clear();
+    h.trail.push_front(at);
+    for m in h.members.clone().into_iter().chain([h.captain]) {
+        s.pm(m).pos = at;
+    }
+}
+
+#[test]
+fn a_camped_host_wins_the_village_over_unasked() {
+    for posture in [Posture::Gentle, Posture::Firm, Posture::Fierce] {
+        let (mut s, a, _, v) = camped(posture, 12, 2);
+        let was = s.villages[v].hearts[PLAYER as usize];
+        run(&mut s, 30);
+        let h = s.host(a).unwrap();
+        println!("{posture:?}: {was:.2} to {:.2}, {}", s.villages[v].hearts[PLAYER as usize], h.describe(&s));
+        assert!(s.villages[v].hearts[PLAYER as usize] > was + 0.3 && s.courts(h) == Some(v));
+        assert!(h.describe(&s).starts_with("Winning over"));
+        assert!(s.hosts.iter().all(|h| h.militia.is_none()), "nobody has to take up arms");
+    }
+    // It ends with the village on their side. The lords of the computer still have to mean it.
+    let (mut s, a, b, v) = camped(Posture::Gentle, 12, 2);
+    s.villages[v].hearts[PLAYER as usize] = 80.0;
+    run(&mut s, 3);
+    assert!(s.villages[v].realm == PLAYER && s.courts(s.host(a).unwrap()).is_none());
+    let other = s.villages.iter().position(|o| o.realm == 0).unwrap();
+    let c = s.villages[other].c;
+    place(&mut s, b, c);
+    assert!(s.courts(s.host(b).unwrap()).is_none());
+}
+
+#[test]
+fn a_host_goes_back_to_the_village_after_a_fight() {
+    // Attacked in the village; told to drive somebody off outside it; and turned fierce for the fight.
+    for (away, posture) in [(3.0, Posture::Gentle), (40.0, Posture::Gentle), (40.0, Posture::Fierce)] {
+        let (mut s, a, b, v) = camped(Posture::Gentle, 30, 3);
+        s.order(a, Order::Village(v as u16, Deed::WinOver));
+        run(&mut s, 5);
+        let c = s.villages[v].c;
+        let at = (0..32).map(|k| c + Vec2::from_angle(k as f32 * 0.2) * away).find(|&p| s.world.walkable(p)).unwrap();
+        place(&mut s, b, at);
+        if away < 10.0 {
+            s.order(b, Order::Attack(a));
+        } else {
+            s.obey(PLAYER, Command::Bearing(a, posture));
+            assert_eq!(s.obey(PLAYER, Command::March(a, Order::Attack(b))), Answer::Done);
+        }
+        let mut fought = false;
+        for _ in 0..240 * 20 {
+            s.tick();
+            fought |= s.host(a).unwrap().fighting();
+            if s.host(b).is_none() && s.courts(s.host(a).unwrap()) == Some(v) {
+                break;
+            }
+        }
+        assert!(fought && s.host(b).is_none(), "three against thirty do not last");
+        let was = s.villages[v].hearts[PLAYER as usize];
+        run(&mut s, 10);
+        let h = s.host(a).unwrap();
+        println!("{away} m away, {posture:?}: {}", h.describe(&s));
+        assert!(s.courts(h) == Some(v) && s.villages[v].hearts[PLAYER as usize] > was);
+        assert!(s.hosts.iter().all(|h| h.militia.is_none()), "the village has nothing to fear");
+    }
+    // Sent somewhere else, they do not come back.
+    let (mut s, a, _, v) = camped(Posture::Gentle, 12, 2);
+    let home = s.villages.iter().position(|o| o.realm == PLAYER).unwrap();
+    s.host_mut(a).unwrap().resume = Some((v as u16, false));
+    s.obey(PLAYER, Command::March(a, Order::Village(home as u16, Deed::Visit)));
+    assert!(s.host(a).unwrap().resume.is_none());
 }

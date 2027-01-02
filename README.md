@@ -40,7 +40,7 @@ The game saves itself every five minutes and when you leave, to `~/.local/share/
 
 ## Winning a land
 
-There is no hurry: a land takes several years. A gentle captain wins a village in two or three days of talk and help. A firm one is quicker if the host is strong, and a fierce one takes the village by force. The people remember which it was. Until they are loyal they send no followers, and sullen ones may rise and leave you unless a captain stays with them. In winter the other lords keep to their villages.
+There is no hurry: a land takes several years. A host camped in a village that is not yours is always winning it over, and goes back to it after winning a fight. A gentle captain wins a village in two or three days of talk and help. A firm one is quicker if the host is strong, and a fierce one takes the village by force. The people remember which it was. Until they are loyal they send no followers, and sullen ones may rise and leave you unless a captain stays with them. In winter the other lords keep to their villages.
 
 ## War
 

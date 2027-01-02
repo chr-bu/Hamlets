@@ -8,6 +8,11 @@ What has changed in each release of Hamlets, newest first. The downloads are on 
 ### Added
 - A supply train. Horses and carts follow a host with its food and the weapons it has to spare: one cart for every 100 food or ten weapons. A soldier leads each horse on the march, and the carts wait on the road when the host halts.
 
+### Changed
+- A host camped in a village that is not yours is always winning it over, whatever it came for, and its box shows how far it has come. Gentle captains do it best. Firm ones press a village they can frighten, and otherwise talk to it at half the pace, as fierce ones do. Nobody attacks a village without being told to.
+- A host that is winning a village over goes back to it after winning a fight.
+- Making a captain fierce no longer sets them on the village they are talking to. To take it by force, tell them to win it over once they are fierce.
+
 ### Fixed
 - The captain's horse no longer bobs its head up and down on the march, and the soldiers walk more evenly.
 

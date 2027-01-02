@@ -216,7 +216,7 @@ impl Sim {
         self.hosts.iter().filter(|h| h.realm != realm && h.regular()).filter(|h| {
             let d = (h.pos - c).length();
             let bound = h.path.first().is_some_and(|e| (*e - c).length() < TOWN);
-            let here = d < 32.0 && (h.besieging() || h.fighting() || h.posture != Posture::Gentle || h.order == Order::Village(v as u16, Deed::WinOver));
+            let here = d < 32.0 && (h.besieging() || h.fighting() || h.posture != Posture::Gentle || h.order == Order::Village(v as u16, Deed::WinOver) || self.courts(h) == Some(v));
             here || (bound && d < 170.0 && (h.posture != Posture::Gentle || h.order == Order::Village(v as u16, Deed::WinOver)))
         }).map(|h| self.might(h)).sum()
     }

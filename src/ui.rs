@@ -1548,7 +1548,7 @@ fn ask(ctx: &egui::Context, g: &mut Game) {
             b(ui, "Ask for followers", Deed::Muster, "More people join if you are less gentle, but the village sours.".into());
             b(ui, "Ask for food", Deed::Provision, "Fill the packs from their barn.".into());
             b(ui, "Give food", Deed::Gift, "A gift goes a long way towards winning hearts.".into());
-            b(ui, "Just visit", Deed::Visit, "Walk there and rest by the fire.".into());
+            b(ui, "Just visit", Deed::Visit, if own { "Walk there and rest by the fire." } else { "Walk there and rest by the fire. A host that stays wins them over in time, whatever it came for, and harms nobody." }.into());
             if own {
                 match smith {
                     Some(m) => b(ui, &format!("Have {} made", m.spec().many), Deed::Smithy, format!("A {} captain asks the smith for {}{}{} {ARMING}", if m == Make::Bows { "firm" } else { "fierce" }, m.spec().many, if m == Make::Bows { ": your people shoot before the lines meet. No more than half a host carries bows." } else { ": your people strike harder." }, if short { " There is no iron here yet; traders bring it from villages with a mine." } else { "" })),
