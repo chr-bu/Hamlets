@@ -169,7 +169,8 @@ A host resting in its own village takes what is on the rack, and the Chronicle t
 - `src/sim/land.rs`: who eats from the stores, clearing new fields, and pastures within a fair walk
 - `src/sim/craft.rs`: tools, bows and swords, iron mines, missiles, walls and sieges. A new weapon is a row in `Make::spec`, a new missile a row in `Missile::spec`
 - `src/gfx/`: models, shaders and the renderer. `src/gfx/scene/` finds what is in the picture: light, land, animals, people
-- `src/ui.rs`, `src/app.rs`, `src/game.rs`, `src/audio.rs`: interface, window, play, sound
+- `src/ui.rs`: the interface: its look, the bar at the top and the Chronicle. `src/ui/` has the panels, the captains' boxes, the small map, the sea chart and the menus
+- `src/app.rs`, `src/game.rs`, `src/audio.rs`: window, play, sound
 - `src/save.rs`: how a land is written down, and how older ones are read. Something new to save is a field at the end of `Sim` and a row in `PARTS`
 - `src/tools.rs`: `--simulate`, `--atlas` and `--shots`
 - `src/tests/`: tests that play whole lands
