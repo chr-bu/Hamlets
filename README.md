@@ -152,9 +152,11 @@ A host resting in its own village takes what is on the rack, and the Chronicle t
 - `src/sim/people.rs`: what each person does from moment to moment
 - `src/sim/life.rs`: friendship, marriage, birth, death, moving house
 - `src/sim/command.rs`: everything a player can ask for
-- `src/sim/hosts.rs`: captains, winning villages, stand-offs, skirmishes, neighbourly lords
+- `src/sim/hosts.rs`: captains and their followers, what a host does on arrival and every second, neighbourly lords
+- `src/sim/ranks.rs`: who stands where in a host: the column with its carts, the camp, the lines before a fight
+- `src/sim/battle.rs`: stand-offs, pursuit, fights, and villagers who take up arms
 - `src/sim/march.rs`: what a host is busy with, which way it takes and what bars it
-- `src/sim/loyal.rs`: how loyal villages are, how fast hearts are won, and risings
+- `src/sim/loyal.rs`: how loyal villages are, how hosts win them over, how they change hands, and risings
 - `src/sim/lords.rs`: what the other lords want in a contested land, and how they go about it
 - `src/sim/captain.rs`: what captains learn and what it is worth. A new skill is a row in `Knack::spec`
 - `src/sim/market.rs`: what villages make, prices, and where traders go. A new kind of goods is a row in `Good::spec`

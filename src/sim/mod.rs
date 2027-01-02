@@ -1,5 +1,6 @@
 //! The living part of the game. Everyone here is a persistent individual.
 pub mod alarm;
+mod battle;
 mod burial;
 pub mod captain;
 pub mod chart;
@@ -17,6 +18,7 @@ pub mod market;
 pub mod news;
 pub mod names;
 pub mod people;
+mod ranks;
 pub mod setup;
 pub mod shops;
 pub mod spoils;
