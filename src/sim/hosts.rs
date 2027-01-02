@@ -53,6 +53,9 @@ pub struct Host {
 /// How far from the middle of a village a host still counts as being there.
 pub(super) const TOWN: f32 = 24.0;
 
+/// How far apart the points of a trail are, in metres.
+const PRINT: f32 = 0.8;
+
 /// How a village came under a new lord.
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Won { Joined, Yielded, Seized, Taken }
@@ -85,6 +88,10 @@ pub struct Toil {
 }
 
 impl Host {
+    /// How far behind the captain the last of them walks, in metres.
+    pub fn column(&self) -> f32 {
+        (3 + (self.members.len().max(1) - 1) / 2 * 2) as f32 * PRINT
+    }
     /// Where on the trail behind the captain somebody walks, two abreast.
     fn place(&self, i: usize) -> Option<usize> {
         Some((3 + (i / 2) * 2).min(self.trail.len().checked_sub(1)?))
@@ -455,7 +462,7 @@ impl Sim {
                     h.yaw = turn(h.yaw, d.x.atan2(d.y), DT * 4.0);
                 }
                 h.halted = 0.0;
-                if h.trail.front().is_none_or(|t| (*t - h.pos).length() > 0.8) {
+                if h.trail.front().is_none_or(|t| (*t - h.pos).length() > PRINT) {
                     h.trail.push_front(h.pos);
                     h.trail.truncate(140);
                 }
@@ -573,7 +580,8 @@ impl Sim {
         let sp = if lead { 6.0 } else if dist > 6.0 { 3.3 * quick } else { 2.7 * quick };
         let s = sp * DT;
         let p = self.pm(m);
-        if l > 0.12 {
+        // A captain keeps right up with the host. Otherwise they would stop and start with every step it takes.
+        if l > if lead { 0.001 } else { 0.12 } {
             let dir = d / l;
             p.pos += dir * s.min(l);
             p.yaw = turn(p.yaw, dir.x.atan2(dir.y), DT * 8.0);

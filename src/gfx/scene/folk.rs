@@ -43,6 +43,7 @@ fn from_the_shed(s: &Sim, id: u32) -> M {
 pub(super) fn people(pic: &mut View, d: &mut Decor, crew: &[(u32, Vec2)]) {
     let (s, x, eye, t, dt, day, hour) = (pic.s, pic.x, pic.eye, pic.t, pic.dt, pic.s.day, pic.s.hour());
     d.walk.resize(s.people.len(), 0.0);
+    d.pace.resize(s.people.len(), -1.0);
     let unseen = s.unseen(pic.x.me);
     for &id in &s.live {
         let p = s.p(id);
@@ -51,6 +52,8 @@ pub(super) fn people(pic: &mut View, d: &mut Decor, crew: &[(u32, Vec2)]) {
         }
         let pos = p.prev.lerp(p.pos, x.alpha);
         let v = (p.pos - p.prev).length() / DT;
+        // Somebody who keeps pace with a column takes a step now and then a moment late. Their legs do not show it.
+        let v = steady(&mut d.pace[id as usize], v, dt);
         d.walk[id as usize] += v * dt * 4.6;
         let ram = crew.iter().find(|c| c.0 == id).map(|c| c.1);
         let pos = pos + ram.unwrap_or_default();
@@ -190,6 +193,116 @@ pub(super) fn people(pic: &mut View, d: &mut Decor, crew: &[(u32, Vec2)]) {
                 pic.put(M::Cart, j);
             }
             _ => {}
+        }
+    }
+}
+
+/// How fast something moves, without the jerks.
+fn steady(pace: &mut f32, v: f32, dt: f32) -> f32 {
+    *pace = if *pace < 0.0 { v } else { *pace + (v - *pace) * (dt * 8.0).min(1.0) };
+    *pace
+}
+
+/// A cart with its horse, somewhere behind a host.
+pub struct Wagon {
+    horse: Vec2,
+    axle: Vec2,
+    pace: f32,
+    gait: f32,
+}
+/// From the horse to the axle, and from one horse to the next, in metres.
+const SHAFT: f32 = 2.35;
+const APART: f32 = 5.2;
+
+/// The point so many metres back along a trail, if it is that long.
+fn back_along(trail: &std::collections::VecDeque<Vec2>, mut m: f32) -> Option<Vec2> {
+    for (&a, &b) in trail.iter().zip(trail.iter().skip(1)) {
+        let l = (b - a).length();
+        if m <= l {
+            return Some(a.lerp(b, (m / l.max(1e-4)).max(0.0)));
+        }
+        m -= l;
+    }
+    None
+}
+/// Out of the way, for the carts of a host that has not come from anywhere yet.
+fn parked(s: &Sim, h: &Host, k: usize) -> (Vec2, Vec2) {
+    let at = |j: usize| {
+        let a = h.id as f32 * 2.1 + (k * 5 + j) as f32 * 0.12;
+        let out = Vec2::from_angle(a);
+        let horse = h.pos + out * (11.0 + (j / 12) as f32 * 2.0);
+        (horse, horse - out.perp() * SHAFT)
+    };
+    let free = |p: Vec2| s.world.walkable(p) && s.world.occ_at(p) == 0;
+    (0..60).map(at).find(|w| free(w.0) && free(w.1)).unwrap_or(at(0))
+}
+
+/// What a host has with it comes along behind on carts. They stop where they are on the road when the host does.
+pub(super) fn trains(pic: &mut View, d: &mut Decor) {
+    let (s, eye, dt) = (pic.s, pic.eye, pic.dt);
+    d.trains.retain(|&h, _| s.host(h).is_some());
+    let unseen = s.unseen(pic.x.me);
+    for h in s.hosts.iter().filter(|h| h.regular()) {
+        let (food, arms) = s.baggage(h);
+        let marching = !h.path.is_empty();
+        let train = d.trains.entry(h.id).or_default();
+        // A cart that has been emptied rolls along until the next halt.
+        let n = if marching { s.carts(h).max(train.len()) } else { s.carts(h) };
+        train.truncate(n);
+        // How far the host is past the newest point of its trail, at the moment the picture shows.
+        let cap = s.p(h.captain);
+        let ahead = h.trail.front().map_or(0.0, |t| (h.pos - *t).length()) - if marching { (1.0 - pic.x.alpha) * (cap.pos - cap.prev).length() } else { 0.0 };
+        for k in 0..n {
+            let m = h.column() + 3.5 + k as f32 * APART - ahead;
+            let spot = back_along(&h.trail, m);
+            if train.get(k).is_none_or(|w| spot.is_some_and(|p| (p - w.horse).length() > 45.0)) {
+                let (horse, axle) = spot.zip(back_along(&h.trail, m + SHAFT)).unwrap_or_else(|| parked(s, h, k));
+                let w = Wagon { horse, axle, pace: -1.0, gait: (h.id as usize * 3 + k) as f32 * 1.9 };
+                if k < train.len() { train[k] = w } else { train.push(w) }
+            }
+            let w = &mut train[k];
+            // Until the trail is long enough they wait for the column to pass.
+            let way = spot.unwrap_or(w.horse) - w.horse;
+            let step = way.length().min(4.5 * dt);
+            w.horse += way.normalize_or_zero() * step;
+            let dir = (w.horse - w.axle).normalize_or(Vec2::Y);
+            w.axle = w.horse - dir * SHAFT;
+            let now = if dt > 0.0 { step / dt } else { w.pace.max(0.0) };
+            let v = steady(&mut w.pace, now, dt);
+            w.gait += v * dt;
+            let at = |p: Vec2| vec3(p.x, s.world.stand(p), p.y);
+            let p = at(w.horse);
+            let q = (p - eye).length();
+            if unseen.contains(&h.id) || q > pic.far(520.0) || !pic.sees(p, 4.0) {
+                continue;
+            }
+            // Larger from far away, like the people.
+            let size = lerp(1.0, 1.5, sstep(90.0, 420.0, q));
+            let yaw = dir.x.atan2(dir.y);
+            let mut horse = plain(p, yaw, Vec3::splat(size), if v > 0.15 { 21 } else { 20 });
+            horse.ph = w.gait * 3.7;
+            horse.c1 = [[104, 74, 54, 255], [150, 116, 82, 255], [86, 72, 64, 255]][(h.id as usize + k) % 3];
+            horse.c2 = rgb(REALM_RGB[h.realm as usize]);
+            pic.put(M::Horse, horse);
+            let a = at(w.horse - dir * SHAFT * size);
+            let mut cart = plain(a, yaw, Vec3::splat(size), 38);
+            cart.ph = w.gait / (0.45 * size) % 6.2832;
+            // Uphill or down: the shader reads the slope from here.
+            let pitch = ((p.y - a.y) / (SHAFT * size)).atan().clamp(-0.9, 0.9);
+            cart.c3[0] = ((pitch * 0.5 + 0.5) * 255.0).round() as u8;
+            pic.put(M::Wagon, cart);
+            // The food is on the first carts, and the weapons come after it.
+            let on = |from: f32, to: f32| (to.min(k as f32 + 1.0) - from.max(k as f32)).max(0.0);
+            let (f, a) = (on(0.0, food), on(food, food + arms));
+            if f > 0.05 {
+                pic.put(M::WagonFood, cart);
+            }
+            if f > 0.5 && a < 0.05 {
+                pic.put(M::WagonMore, cart);
+            }
+            if a >= 0.05 {
+                pic.put(M::WagonArms, cart);
+            }
         }
     }
 }

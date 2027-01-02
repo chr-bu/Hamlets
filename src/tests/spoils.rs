@@ -150,3 +150,13 @@ fn saves_from_before_there_were_spoils_still_open() {
     let b = decode(&old).unwrap();
     assert!(b.spoils.ground.is_empty() && b.spoils.packs.is_empty() && b.live == s.live);
 }
+
+#[test]
+fn a_cart_for_every_hundred_food_or_ten_weapons() {
+    let (mut s, a, _) = meeting(Rivals::Neighbourly, Posture::Firm, 12, 12);
+    for (food, swords, carts) in [(0.0, 0, 0), (20.0, 0, 0), (40.0, 0, 1), (100.0, 0, 1), (101.0, 0, 2), (0.0, 10, 1), (0.0, 11, 2), (50.0, 5, 1), (260.0, 12, 4)] {
+        s.host_mut(a).unwrap().food = food;
+        s.spoils.packs.insert(a, vec![0, 0, swords, 0]);
+        assert_eq!(s.carts(s.host(a).unwrap()), carts, "{food} food and {swords} swords");
+    }
+}

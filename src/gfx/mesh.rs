@@ -32,6 +32,7 @@ const WING_R: u8 = 16;
 const B_LEG: u8 = 17; // birds: tucked away in the air and on the water
 const B_HEAD: u8 = 18;
 const SWIM: u8 = 19; // bends with the stroke; these models are one long
+const WHEEL: u8 = 20; // turns about an axle half a wheel above the ground
 // Materials: where the colour comes from.
 const OWN: u8 = 0;
 const C1: u8 = 1;
@@ -64,7 +65,7 @@ models!(
     Hind, Boar, Fox, Wolf, Bear, Hare, Hen, Duck, Heron, Eagle, Gull, Fish, Seal, Dolphin, Whale, Arrow,
     Sword, Pick, Plough, Rack, RackBow, RackSword, Mine, Poles, Wall, Pier, Tower, Gate, Leaf, Monument, Statue, Ram, Block, Mail, Helm,
     Fork, WarAxe, Jerkin, Padded, FirePot, WareLeather, WareMail, WarePadded, WareShield, WareSalve, WarePots,
-    LostSword, LostBow
+    LostSword, LostBow, Wagon, WagonFood, WagonMore, WagonArms
 );
 
 #[derive(Default)]
@@ -801,6 +802,54 @@ pub fn build(m: M) -> B {
             b.blob(vec3(-0.15, 0.72, 1.0), vec3(0.22, 0.2, 0.24), 0.08, 1, 2, [142, 118, 84], [196, 170, 128]);
             b.blob(vec3(0.17, 0.7, 1.32), vec3(0.2, 0.19, 0.24), 0.08, 1, 5, [142, 118, 84], [188, 160, 118]);
             b.on(BODY, C2).bx(vec3(0.12, 0.72, 0.85), vec3(0.15, 0.12, 0.13), NAT);
+        }
+        M::Wagon => {
+            // The axle is above the middle, and the horse goes between the shafts in front.
+            b.on(BODY, OWN).bx(vec3(0.0, 0.68, 0.0), vec3(0.46, 0.04, 1.0), WOOD);
+            b.bx(vec3(0.0, 0.45, 0.0), vec3(0.6, 0.035, 0.035), DARK);
+            for s in [-1.0f32, 1.0] {
+                b.on(BODY, OWN).bx(vec3(s * 0.46, 0.84, 0.0), vec3(0.025, 0.13, 1.0), shade(WOOD, 0.9));
+                b.bx(vec3(0.0, 0.82, s * 1.0), vec3(0.46, 0.11, 0.025), shade(WOOD, 0.85));
+                b.tube(vec3(s * 0.34, 0.66, 0.9), vec3(s * 0.32, 0.86, 2.75), 0.035, 0.028, 5, WOOD, shade(WOOD, 1.15));
+                b.on(WHEEL, OWN).tube(vec3(s * 0.52, 0.45, 0.0), vec3(s * 0.64, 0.45, 0.0), 0.08, 0.07, 8, DARK, shade(WOOD, 0.8));
+                let rim = |k: i32| Vec3::new(s * 0.58, 0.45, 0.0) + vec3(0.0, (k as f32 * 0.5236).cos(), (k as f32 * 0.5236).sin()) * 0.415;
+                for k in 0..12 {
+                    b.tube(rim(k), rim(k + 1), 0.038, 0.038, 4, shade(WOOD, 0.75), shade(WOOD, 0.75));
+                    if k % 2 == 0 {
+                        b.tube(vec3(s * 0.58, 0.45, 0.0), rim(k), 0.024, 0.02, 4, shade(WOOD, 1.15), shade(WOOD, 1.15));
+                    }
+                }
+            }
+        }
+        M::WagonFood => {
+            b.on(BODY, OWN).blob(vec3(-0.2, 0.92, 0.66), vec3(0.23, 0.22, 0.27), 0.08, 1, 2, [142, 118, 84], [196, 170, 128]);
+            b.blob(vec3(0.21, 0.9, 0.62), vec3(0.21, 0.2, 0.28), 0.08, 1, 5, [142, 118, 84], [186, 158, 116]);
+            b.blob(vec3(0.02, 1.14, 0.5), vec3(0.24, 0.17, 0.25), 0.08, 1, 7, [150, 126, 92], [206, 182, 140]);
+            b.blob(vec3(-0.18, 0.9, 0.16), vec3(0.22, 0.2, 0.25), 0.08, 1, 3, [142, 118, 84], [192, 164, 120]);
+            b.tube(vec3(0.22, 0.72, 0.14), vec3(0.22, 1.02, 0.14), 0.17, 0.2, 9, shade(STRAW, 0.6), shade(STRAW, 0.85));
+            b.blob(vec3(0.22, 1.02, 0.14), vec3(0.18, 0.09, 0.18), 0.2, 0, 4, [176, 72, 48], [206, 120, 62]);
+        }
+        M::WagonMore => {
+            b.on(BODY, OWN).tube(vec3(-0.21, 0.72, -0.36), vec3(-0.21, 1.14, -0.36), 0.19, 0.19, 10, shade(WOOD, 0.85), shade(WOOD, 1.2));
+            b.tube(vec3(-0.21, 0.92, -0.36), vec3(-0.21, 0.97, -0.36), 0.205, 0.205, 10, IRON, IRON);
+            b.blob(vec3(0.2, 0.91, -0.34), vec3(0.22, 0.21, 0.26), 0.08, 1, 8, [142, 118, 84], [200, 174, 130]);
+            b.blob(vec3(0.0, 0.9, -0.76), vec3(0.34, 0.2, 0.19), 0.08, 1, 9, [142, 118, 84], [184, 156, 114]);
+        }
+        M::WagonArms => {
+            // Swords with their hilts up, and bows across the side.
+            for k in 0..6 {
+                let (x, z) = (-0.3 + (k % 3) as f32 * 0.3, -0.35 - (k / 3) as f32 * 0.3);
+                let (lo, hi) = (vec3(x * 0.8, 0.72, z + 0.16), vec3(x * 1.1, 1.36, z - 0.12));
+                let d = (hi - lo).normalize();
+                b.on(BODY, OWN).tube(lo, hi, 0.02, 0.036, 4, WHITE, [196, 202, 210]);
+                b.tube(hi, hi + d * 0.17, 0.02, 0.022, 5, DARK, DARK);
+                b.bx(hi, vec3(0.1, 0.02, 0.022), STRAW);
+            }
+            for s in [-1.0f32, 1.0] {
+                for e in [-1.0f32, 1.0] {
+                    b.tube(vec3(s * 0.5, 1.02, -0.5), vec3(s * 0.5, 0.86, -0.5 + e * 0.48), 0.022, 0.01, 4, [150, 104, 62], WOOD);
+                }
+            }
         }
         M::Boat => {
             // A closed hull: outside down to the keel, inside down to a floor that rides above the waterline (y = 0).

@@ -390,3 +390,24 @@ fn the_enemy_decides_whether_there_is_a_retreat() {
     println!("health lost on leaving: {hurt:?}");
     assert!(hurt[0] == 0.0 && hurt[1] > 0.0 && hurt[2] == 0.0);
 }
+
+#[test]
+fn a_captain_rides_without_stopping_at_every_step() {
+    let (mut s, a, _) = meeting(Rivals::Neighbourly, Posture::Firm, 12, 12);
+    let here = s.village_at(s.host(a).unwrap().pos);
+    let others: Vec<Vec2> = s.villages.iter().enumerate().filter(|(v, o)| Some(*v) != here && o.realm != 2).map(|(_, o)| o.c).collect();
+    assert!(others.into_iter().any(|c| s.order(a, Order::Go(c)) && !s.host(a).unwrap().path.is_empty()), "somewhere to go");
+    run(&mut s, 3);
+    let cap = s.host(a).unwrap().captain;
+    let (mut on, mut still) = (0, 0);
+    for _ in 0..400 {
+        s.tick();
+        if s.host(a).is_none_or(|h| h.path.is_empty() || h.fighting() || h.besieging()) {
+            break;
+        }
+        on += 1;
+        still += ((s.p(cap).pos - s.p(cap).prev).length() < 0.01) as usize;
+    }
+    println!("{on} ticks on the road, {still} of them standing");
+    assert!(on > 50 && still * 20 < on);
+}

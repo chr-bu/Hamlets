@@ -252,6 +252,8 @@ fn pose(p0: vec3f, n0: vec3f, k: u32, an: u32, ph: f32) -> Pose {
     if (k == 5u) { o = part(o.p, o.n, 0.9, 0.0, head); }
     if (k == 0u || k >= 3u) { o = part(o.p, o.n, 0.46, 0.0, lean); }
     o.p.y += bob + drop;
+  } else if (k == 20u) {
+    o = part(o.p, o.n, 0.45, 0.0, ph);
   } else if (k == 7u) {
     let a = g.crop.a * 0.17 + ph; let c = cos(a); let s = sin(a);
     let q = o.p.xy - vec2f(0.0, 5.0);
@@ -306,6 +308,11 @@ fn place(i: OI) -> Placed {
     let ca = cos(i.is.w); let sa = sin(i.is.w);
     p = vec3f(p.x, p.y * ca - p.z * sa, p.y * sa + p.z * ca);
     on = vec3f(on.x, on.y * ca - on.z * sa, on.y * sa + on.z * ca);
+  }
+  if (i.an == 38u) { // a cart, tipped with the slope
+    let a = 1.0 - 2.0 * i.c3.r;
+    p = rx(p, 0.0, 0.0, a);
+    on = rx(on, 0.0, 0.0, a);
   }
   let c = cos(i.ip.w); let s = sin(i.ip.w);
   var w = vec3f(p.x * c + p.z * s, p.y, -p.x * s + p.z * c);

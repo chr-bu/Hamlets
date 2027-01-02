@@ -30,6 +30,17 @@ impl Sim {
         self.spoils.packs.get(&h).and_then(|p| p.get(m as usize)).copied().unwrap_or(0)
     }
 
+    /// How many carts full of food, and of weapons to spare, a host has with it: a cart takes 100 food or ten weapons.
+    pub fn baggage(&self, h: &Host) -> (f32, f32) {
+        let arms: u16 = Make::ALL.iter().filter(|m| m.weapon()).map(|&m| self.spare(h.id, m)).sum();
+        (h.food / 100.0, arms as f32 / 10.0)
+    }
+    /// How many carts follow a host. What is less than a quarter of a load is carried on their backs.
+    pub fn carts(&self, h: &Host) -> usize {
+        let (food, arms) = self.baggage(h);
+        if !h.regular() || food + arms < 0.25 { 0 } else { (food + arms - 0.001).ceil() as usize }
+    }
+
     /// Somebody lets go of their weapon where they stand.
     pub(super) fn drop_weapon(&mut self, id: Pid) {
         if let (Some(make), Some(of)) = (self.gear(id), self.p(id).host) {

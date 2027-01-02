@@ -75,6 +75,8 @@ pub struct Decor {
     pub rocks: Vec<(Vec2, f32)>,
     pub fences: Vec<(Vec2, f32)>,
     pub walk: Vec<f32>, // gait phase by person
+    pub pace: Vec<f32>, // how fast they have been walking lately, m/s; less than nothing if not known yet
+    pub trains: std::collections::HashMap<u32, Vec<folk::Wagon>>, // the carts behind each host
     pub beast_walk: Vec<f32>,
     pub bushes: Vec<(Vec2, f32)>,
     pub wind: f32,  // strength: 0.3 a breath, 1 fresh, 1.4 stormy
@@ -328,6 +330,7 @@ pub fn build(s: &Sim, d: &mut Decor, cam: &Camera, size: (u32, u32), dt: f32, x:
     let crew = folk::rams(&mut pic, d);
     folk::people(&mut pic, d, &crew);
     folk::camps(&mut pic);
+    folk::trains(&mut pic, d);
     let View { batches, puffs, mut lights, .. } = pic;
     lights.sort_by(|a, b| a.0.total_cmp(&b.0));
     lights.truncate(32);

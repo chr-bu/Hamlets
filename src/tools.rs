@@ -54,6 +54,29 @@ pub fn shots(seed: u32) {
         if p[5] == "veterans" {
             g.sim.swear_all();
         }
+        if p[5] == "only-train" {
+            // A host on its way to another village, with --food and --swords on its carts. Seen for --secs before the picture.
+            let id = g.active.unwrap();
+            let to = g.sim.villages[g.sim.villages[v].near[0] as usize].c;
+            g.sim.spoils.packs.insert(id, vec![0, 0, num("--swords", 12.0) as u16, 0]);
+            g.sim.order(id, sim::Order::Go(to));
+            g.goal.tilt = f(4);
+            let (mut still, mut bare) = (0, 0);
+            for k in 0..(60.0 * num("--secs", 20.0)) as usize {
+                g.sim.host_mut(id).unwrap().food = num("--food", 260.0);
+                g.update(1.0 / 60.0);
+                let sc = app::picture(&mut g, (w, h), 1.0 / 60.0);
+                if k > 60 * 15 && !g.sim.host(id).unwrap().path.is_empty() {
+                    still += sc.batches[gfx::mesh::M::Horse as usize].iter().filter(|i| i.an == 20).count();
+                    bare += sc.batches[gfx::mesh::M::Wagon as usize].is_empty() as usize;
+                }
+                let h = g.sim.host(id).unwrap();
+                g.goal.at = h.trail[(num("--behind", 0.0) as usize).min(h.trail.len() - 1)];
+                g.cam = g.goal.clone();
+            }
+            let h = g.sim.host(id).unwrap();
+            println!("{} carts; horses seen standing {still} times on the march, {bare} pictures without a cart; still marching: {}", g.sim.carts(h), !h.path.is_empty());
+        }
         if p[5] == "only-spoils" {
             // What a beaten host leaves behind.
             let h = g.sim.host(g.active.unwrap()).unwrap().clone();
