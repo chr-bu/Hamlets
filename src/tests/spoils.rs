@@ -160,3 +160,35 @@ fn a_cart_for_every_hundred_food_or_ten_weapons() {
         assert_eq!(s.carts(s.host(a).unwrap()), carts, "{food} food and {swords} swords");
     }
 }
+
+#[test]
+fn a_soldier_leads_every_cart() {
+    let (mut s, a, _) = meeting(Rivals::Neighbourly, Posture::Firm, 12, 12);
+    let here = s.village_at(s.host(a).unwrap().pos);
+    let others: Vec<Vec2> = s.villages.iter().enumerate().filter(|(v, o)| Some(*v) != here && o.realm != 2).map(|(_, o)| o.c).collect();
+    s.host_mut(a).unwrap().food = 260.0;
+    assert!(others.into_iter().any(|c| s.order(a, Order::Go(c)) && s.host(a).unwrap().path.len() > 1), "somewhere to go");
+    // Once the last of them is on the road.
+    let mut seen = 0;
+    for _ in 0..60 * 20 {
+        s.tick();
+        let Some(h) = s.host(a).filter(|h| !h.path.is_empty() && !h.fighting() && !h.besieging()) else { break };
+        if h.back_along(h.cart_at(2) + 25.0).is_none() {
+            continue;
+        }
+        let led: Vec<(usize, Pid)> = h.members.iter().enumerate().filter_map(|(i, &m)| Some((h.tends(i)?, m))).collect();
+        assert_eq!(led.iter().map(|l| l.0).collect::<Vec<_>>(), [0, 1, 2]);
+        let near = led.iter().filter(|(k, m)| (s.p(*m).pos - h.back_along(h.cart_at(*k)).unwrap()).length() < 2.0).count();
+        seen += (near == 3) as usize;
+    }
+    println!("all three led in {seen} pictures");
+    assert!(seen > 100);
+    // What has been eaten leaves an empty cart, which is led as far as the next halt.
+    s.host_mut(a).unwrap().food = 150.0;
+    s.tick();
+    let h = s.host(a).unwrap();
+    assert_eq!(h.wagons, if h.path.is_empty() { 2 } else { 3 });
+    s.order(a, Order::Hold);
+    s.tick();
+    assert_eq!(s.host(a).unwrap().wagons, 2);
+}

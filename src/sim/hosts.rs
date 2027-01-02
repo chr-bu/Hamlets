@@ -48,6 +48,9 @@ pub struct Host {
     /// Weapons just taken from the rack, and in which village, until the Chronicle has told of them.
     #[serde(skip)]
     pub handed: Vec<(usize, Pid, Make)>,
+    /// How many carts follow it. One that has been emptied comes along until the next halt.
+    #[serde(skip)]
+    pub wagons: usize,
 }
 
 /// How far from the middle of a village a host still counts as being there.
@@ -55,6 +58,14 @@ pub(super) const TOWN: f32 = 24.0;
 
 /// How far apart the points of a trail are, in metres.
 const PRINT: f32 = 0.8;
+
+/// From one cart horse to the next, and from the last of the column to the first of them, in metres.
+const APART: f32 = 5.2;
+const GAP: f32 = 3.5;
+
+/// How somebody in a host gets about: on horseback, on foot, or on foot beside a cart horse.
+#[derive(Clone, Copy, PartialEq)]
+enum Gait { Rides, Walks, Led }
 
 /// How a village came under a new lord.
 #[derive(Clone, Copy, PartialEq)]
@@ -88,13 +99,34 @@ pub struct Toil {
 }
 
 impl Host {
-    /// How far behind the captain the last of them walks, in metres.
-    pub fn column(&self) -> f32 {
-        (3 + (self.members.len().max(1) - 1) / 2 * 2) as f32 * PRINT
+    /// The last few of them each lead a cart; this many walk in the column.
+    fn ranks(&self) -> usize {
+        self.members.len().saturating_sub(self.wagons)
     }
-    /// Where on the trail behind the captain somebody walks, two abreast.
+    /// Which cart somebody leads.
+    pub fn tends(&self, i: usize) -> Option<usize> {
+        i.checked_sub(self.ranks()).filter(|&k| k < self.wagons)
+    }
+    /// How far behind the newest point of the trail the horse of a cart is, in metres.
+    pub fn cart_at(&self, k: usize) -> f32 {
+        let column = (3 + (self.ranks().max(1) - 1) / 2 * 2) as f32 * PRINT;
+        column + GAP + k as f32 * APART - self.trail.front().map_or(0.0, |t| (self.pos - *t).length())
+    }
+    /// The point so many metres back along the trail, if it is that long.
+    pub fn back_along(&self, mut m: f32) -> Option<Vec2> {
+        for (&a, &b) in self.trail.iter().zip(self.trail.iter().skip(1)) {
+            let l = (b - a).length();
+            if m <= l {
+                return Some(a.lerp(b, (m / l.max(1e-4)).max(0.0)));
+            }
+            m -= l;
+        }
+        None
+    }
+    /// Where on the trail behind the captain somebody walks, two abreast, or beside a cart.
     fn place(&self, i: usize) -> Option<usize> {
-        Some((3 + (i / 2) * 2).min(self.trail.len().checked_sub(1)?))
+        let k = self.tends(i).map_or(3 + (i / 2) * 2, |c| (self.cart_at(c) / PRINT) as usize);
+        Some(k.min(self.trail.len().checked_sub(1)?))
     }
     pub fn size(&self) -> usize {
         self.members.len() + 1
@@ -235,6 +267,7 @@ impl Sim {
             entry: None,
             weary: 0,
             asked: 0.0,
+            wagons: 0,
         });
         self.enlist(id, captain);
         self.host_mut(id).unwrap().members.clear();
@@ -487,6 +520,9 @@ impl Sim {
     }
 
     fn keep_ranks(&mut self, hi: usize) {
+        let carts = self.carts(&self.hosts[hi]);
+        let h = &mut self.hosts[hi];
+        h.wagons = if h.path.is_empty() { carts } else { carts.max(h.wagons).min(h.members.len()) };
         let h = &self.hosts[hi];
         let (cap, pos, yaw, marching) = (h.captain, h.pos, h.yaw, !h.path.is_empty());
         let near_v = self.villages.iter().find(|v| (v.c - pos).length() < 16.0).map(|v| v.c);
@@ -510,19 +546,26 @@ impl Sim {
         // While the others beat on a gate, the captain waits behind them, clear of the stones.
         let back = if h.besieging() && self.shielded(h) { h.trail.get((h.members.len() + 6).min(h.trail.len().saturating_sub(1))).copied() } else { None };
         let quick = if marching { self.stride(h) } else { 1.0 };
-        moves.push((cap, back.unwrap_or(cp), cy, true));
+        moves.push((cap, back.unwrap_or(cp), cy, Gait::Rides));
         let gate = self.before_gate(h);
         if let Some((g, out)) = gate {
             // Behind the rows, or beside the ram if there is nobody to stand behind.
             let far = self.siege_place(g, out, alarm::RAM + 45).filter(|_| self.shielded(h));
             let to = far.or(back).unwrap_or(pos);
-            moves[0] = (cap, to, (g.x - to.x).atan2(g.y - to.y), true);
+            moves[0] = (cap, to, (g.x - to.x).atan2(g.y - to.y), Gait::Rides);
         }
         for (i, &m) in h.members.iter().enumerate() {
             let (to, face);
             if let Some((g, p)) = gate.and_then(|(g, out)| Some((g, self.siege_place(g, out, i)?))) {
                 to = p;
                 face = (g.x - p.x).atan2(g.y - p.y);
+            } else if let Some((k, p, q)) = h.tends(i).filter(|_| marching).and_then(|k| Some((k, h.back_along(h.cart_at(k) - 0.75)?, h.back_along(h.cart_at(k) + 0.75)?))) {
+                // At the horse's head, a step to the side.
+                let d = (p - q).normalize_or(vec2(yaw.sin(), yaw.cos()));
+                to = p + d.perp() * if k % 2 == 0 { 0.72 } else { -0.72 };
+                face = d.x.atan2(d.y);
+                moves.push((m, to, face, Gait::Led));
+                continue;
             } else if marching {
                 let k = h.place(i).unwrap_or(0);
                 let t = h.trail[k];
@@ -543,14 +586,14 @@ impl Sim {
                 to = c + Vec2::from_angle(a) * ring;
                 face = (c.x - to.x).atan2(c.y - to.y);
             }
-            moves.push((m, to, face, false));
+            moves.push((m, to, face, Gait::Walks));
         }
-        for (m, to, face, lead) in moves {
-            self.step_member(m, to, face, lead, quick);
+        for (m, to, face, gait) in moves {
+            self.step_member(m, to, face, gait, quick);
         }
     }
 
-    fn step_member(&mut self, m: Pid, to: Vec2, face: f32, lead: bool, quick: f32) {
+    fn step_member(&mut self, m: Pid, to: Vec2, face: f32, gait: Gait, quick: f32) {
         let pos = self.p(m).pos;
         let d = to - pos;
         let dist = d.length();
@@ -577,11 +620,12 @@ impl Sim {
         }
         let d = target - pos;
         let l = d.length();
-        let sp = if lead { 6.0 } else if dist > 6.0 { 3.3 * quick } else { 2.7 * quick };
+        let sp = if gait == Gait::Rides { 6.0 } else if dist > 6.0 { 3.3 * quick } else { 2.7 * quick };
         let s = sp * DT;
         let p = self.pm(m);
-        // A captain keeps right up with the host. Otherwise they would stop and start with every step it takes.
-        if l > if lead { 0.001 } else { 0.12 } {
+        // A captain keeps right up with the host, and so does somebody with a cart horse. Otherwise they would stop and
+        // start with every step it takes.
+        if l > if gait == Gait::Walks { 0.12 } else { 0.001 } {
             let dir = d / l;
             p.pos += dir * s.min(l);
             p.yaw = turn(p.yaw, dir.x.atan2(dir.y), DT * 8.0);

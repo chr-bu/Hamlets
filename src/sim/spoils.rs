@@ -35,10 +35,10 @@ impl Sim {
         let arms: u16 = Make::ALL.iter().filter(|m| m.weapon()).map(|&m| self.spare(h.id, m)).sum();
         (h.food / 100.0, arms as f32 / 10.0)
     }
-    /// How many carts follow a host. What is less than a quarter of a load is carried on their backs.
+    /// How many carts a host needs, with somebody to lead each. What is less than a quarter of a load is carried on their backs.
     pub fn carts(&self, h: &Host) -> usize {
         let (food, arms) = self.baggage(h);
-        if !h.regular() || food + arms < 0.25 { 0 } else { (food + arms - 0.001).ceil() as usize }
+        if !h.regular() || food + arms < 0.25 { 0 } else { ((food + arms - 0.001).ceil() as usize).min(h.members.len()) }
     }
 
     /// Somebody lets go of their weapon where they stand.

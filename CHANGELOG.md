@@ -6,7 +6,7 @@ What has changed in each release of Hamlets, newest first. The downloads are on 
 ## Unreleased
 
 ### Added
-- A supply train. Horses and carts follow a host with its food and the weapons it has to spare: one cart for every 100 food or ten weapons. They wait on the road when the host halts.
+- A supply train. Horses and carts follow a host with its food and the weapons it has to spare: one cart for every 100 food or ten weapons. A soldier leads each horse on the march, and the carts wait on the road when the host halts.
 
 ### Fixed
 - The captain's horse no longer bobs its head up and down on the march, and the soldiers walk more evenly.

@@ -29,7 +29,8 @@ fn the_retinue_sails_on() {
         s.leave_host(m);
     }
     while s.p(caps[3]).host.is_some() {
-        s.rng = Rng::new(s.rng.below(1 << 30) as u64);
+        // Seven in a hundred die of a wound like this. Not this one.
+        s.rng = (1..).map(Rng::new).find(|r| !r.clone().chance(0.07)).unwrap();
         let was = s.p(caps[3]).health;
         s.pm(caps[3]).health = was.max(30.0);
         s.hurt(caps[3], 10.0, false);

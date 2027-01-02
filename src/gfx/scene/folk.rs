@@ -210,21 +210,9 @@ pub struct Wagon {
     pace: f32,
     gait: f32,
 }
-/// From the horse to the axle, and from one horse to the next, in metres.
+/// From the horse to the axle, in metres.
 const SHAFT: f32 = 2.35;
-const APART: f32 = 5.2;
 
-/// The point so many metres back along a trail, if it is that long.
-fn back_along(trail: &std::collections::VecDeque<Vec2>, mut m: f32) -> Option<Vec2> {
-    for (&a, &b) in trail.iter().zip(trail.iter().skip(1)) {
-        let l = (b - a).length();
-        if m <= l {
-            return Some(a.lerp(b, (m / l.max(1e-4)).max(0.0)));
-        }
-        m -= l;
-    }
-    None
-}
 /// Out of the way, for the carts of a host that has not come from anywhere yet.
 fn parked(s: &Sim, h: &Host, k: usize) -> (Vec2, Vec2) {
     let at = |j: usize| {
@@ -246,17 +234,16 @@ pub(super) fn trains(pic: &mut View, d: &mut Decor) {
         let (food, arms) = s.baggage(h);
         let marching = !h.path.is_empty();
         let train = d.trains.entry(h.id).or_default();
-        // A cart that has been emptied rolls along until the next halt.
-        let n = if marching { s.carts(h).max(train.len()) } else { s.carts(h) };
+        let n = h.wagons;
         train.truncate(n);
-        // How far the host is past the newest point of its trail, at the moment the picture shows.
+        // The picture shows a moment just before the latest step.
         let cap = s.p(h.captain);
-        let ahead = h.trail.front().map_or(0.0, |t| (h.pos - *t).length()) - if marching { (1.0 - pic.x.alpha) * (cap.pos - cap.prev).length() } else { 0.0 };
+        let late = if marching { (1.0 - pic.x.alpha) * (cap.pos - cap.prev).length() } else { 0.0 };
         for k in 0..n {
-            let m = h.column() + 3.5 + k as f32 * APART - ahead;
-            let spot = back_along(&h.trail, m);
+            let m = h.cart_at(k) + late;
+            let spot = h.back_along(m);
             if train.get(k).is_none_or(|w| spot.is_some_and(|p| (p - w.horse).length() > 45.0)) {
-                let (horse, axle) = spot.zip(back_along(&h.trail, m + SHAFT)).unwrap_or_else(|| parked(s, h, k));
+                let (horse, axle) = spot.zip(h.back_along(m + SHAFT)).unwrap_or_else(|| parked(s, h, k));
                 let w = Wagon { horse, axle, pace: -1.0, gait: (h.id as usize * 3 + k) as f32 * 1.9 };
                 if k < train.len() { train[k] = w } else { train.push(w) }
             }
