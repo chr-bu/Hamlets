@@ -23,9 +23,7 @@ fn saves_from_before_the_wildlife_still_open() {
     let mut a = Sim::new(11, Rivals::None);
     (a.wild, a.craft, a.market) = (Wild::default(), Craft::default(), Market::default());
     a.deer = (0..40).map(|k| { let p = a.villages[0].c + vec2(k as f32, 60.0); Beast { pos: p, prev: p, yaw: 0.0, goal: p, t: 0.0, owner: 0, shade: 0 } }).collect();
-    let mut old = encode(&a).unwrap();
-    old.truncate(old.len() - shops(&a) - postcard::to_stdvec(&Wild::default()).unwrap().len() - postcard::to_stdvec(&Craft::default()).unwrap().len() - 1 - SAGA);
-    old[..8].copy_from_slice(BEFORE_WILDLIFE);
+    let old = encode_before(&a, "wild");
     let mut b = decode(&old).unwrap();
     assert_eq!(a.live, b.live);
     assert!(b.deer.is_empty() && b.wild.count(Sp::Deer) >= 40 && b.wild.count(Sp::Wolf) > 0);
@@ -41,6 +39,18 @@ fn saves_from_before_the_wildlife_still_open() {
         }
         println!("{f}: {folk} people, {} animals, {}", s.wild.animals.len(), s.date(s.day));
         assert!(decode(&encode(&s).unwrap()).is_ok());
+    }
+}
+
+#[test]
+fn saves_from_every_version_still_open() {
+    let s = Sim::new(7, Rivals::Contested);
+    for (n, part) in ["wild", "craft", "skills", "saga", "market", "watch", "played", "toil", "fate", "band", "shops", "spoils", "chart"].into_iter().enumerate() {
+        let old = encode_before(&s, part);
+        assert_eq!(old[..8], *format!("WARLRD{:02}", n + 1).as_bytes(), "{part}");
+        let mut b = decode(&old).unwrap_or_else(|e| panic!("{part}: {e}"));
+        assert!(b.live == s.live && b.ticks == s.ticks && b.played == s.played && b.hosts.len() == s.hosts.len(), "{part}");
+        run(&mut b, 2);
     }
 }
 
@@ -73,9 +83,7 @@ fn saves_from_before_captains_learned_still_open() {
     run(&mut a, 20);
     a.skills.clear();
     a.market = Market::default();
-    let mut old = encode(&a).unwrap();
-    old.truncate(old.len() - shops(&a) - 1 - SAGA);
-    old[..8].copy_from_slice(BEFORE_SKILLS);
+    let old = encode_before(&a, "skills");
     let b = decode(&old).unwrap();
     assert!(b.live == a.live && b.craft.towns.len() == a.craft.towns.len() && b.skills.is_empty());
     // And what they know now is kept.
@@ -106,9 +114,7 @@ fn a_fight_goes_on_after_loading() {
 #[test]
 fn saves_from_before_forced_marches_still_open() {
     let s = Sim::new(7, Rivals::Contested);
-    let mut old = encode(&s).unwrap();
-    old.truncate(old.len() - shops(&s) - 5);
-    old[..8].copy_from_slice(BEFORE_HASTE);
+    let old = encode_before(&s, "toil");
     let b = decode(&old).unwrap();
     assert!(b.played == s.played && b.live == s.live && b.toil.forced.is_empty() && b.toil.beaten.is_empty());
 }
@@ -116,9 +122,7 @@ fn saves_from_before_forced_marches_still_open() {
 #[test]
 fn saves_from_before_there_was_war_still_open() {
     let s = Sim::new(7, Rivals::Contested);
-    let mut old = encode(&s).unwrap();
-    old.truncate(old.len() - shops(&s) - 3);
-    old[..8].copy_from_slice(BEFORE_WAR);
+    let old = encode_before(&s, "fate");
     let b = decode(&old).unwrap();
     assert!(b.live == s.live && b.fate.homeless.is_empty() && b.fate.lost.is_empty());
 }
@@ -129,9 +133,7 @@ fn saves_from_before_there_were_bands_still_open() {
     let h = s.hosts.iter().find(|h| h.realm == PLAYER).unwrap();
     let (cap, m) = (h.captain, h.members[0]);
     s.skills.insert(m, vec![0.0, 0.0, 0.0, 0.0, 0.9]);
-    let mut old = encode(&s).unwrap();
-    old.truncate(old.len() - shops(&s) - 1);
-    old[..8].copy_from_slice(BEFORE_BANDS);
+    let old = encode_before(&s, "band");
     // Whoever is renowned already joins at once.
     assert!(decode(&old).unwrap().followers(cap) == [m]);
 }
@@ -139,9 +141,7 @@ fn saves_from_before_there_were_bands_still_open() {
 #[test]
 fn saves_from_before_there_were_workshops_still_open() {
     let s = Sim::new(7, Rivals::Contested);
-    let mut old = encode(&s).unwrap();
-    old.truncate(old.len() - shops(&s));
-    old[..8].copy_from_slice(BEFORE_SHOPS);
+    let old = encode_before(&s, "shops");
     // The same carpenters, and those who are in a host have what they would have been given.
     let b = decode(&old).unwrap();
     assert!(!b.shops.kit.is_empty() && b.shops.carpenters == s.shops.carpenters && b.shops.kit == s.shops.kit);

@@ -168,7 +168,7 @@ A host resting in its own village takes what is on the rack, and the Chronicle t
 - `src/sim/craft.rs`: tools, bows and swords, iron mines, missiles, walls and sieges. A new weapon is a row in `Make::spec`, a new missile a row in `Missile::spec`
 - `src/gfx/`: models, shaders and the renderer. `src/gfx/scene/` finds what is in the picture: light, land, animals, people
 - `src/ui.rs`, `src/app.rs`, `src/game.rs`, `src/audio.rs`: interface, window, play, sound
-- `src/save.rs`: how a land is written down, and how older ones are read
+- `src/save.rs`: how a land is written down, and how older ones are read. Something new to save is a field at the end of `Sim` and a row in `PARTS`
 - `src/tools.rs`: `--simulate`, `--atlas` and `--shots`
 - `src/tests/`: tests that play whole lands
 

@@ -144,9 +144,7 @@ fn a_siege_given_up_costs_no_weapons() {
 #[test]
 fn saves_from_before_there_were_spoils_still_open() {
     let s = Sim::new(7, Rivals::Contested);
-    let mut old = encode(&s).unwrap();
-    old.truncate(old.len() - postcard::to_stdvec(&s.spoils).unwrap().len() - chart(&s));
-    old[..8].copy_from_slice(BEFORE_SPOILS);
+    let old = encode_before(&s, "spoils");
     let b = decode(&old).unwrap();
     assert!(b.spoils.ground.is_empty() && b.spoils.packs.is_empty() && b.live == s.live);
 }

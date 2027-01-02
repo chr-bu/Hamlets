@@ -2,20 +2,47 @@
 use crate::sim::*;
 use std::path::{Path, PathBuf};
 
-pub const MAGIC: &[u8; 8] = b"WARLRD14";
-pub const BEFORE_CHART: &[u8; 8] = b"WARLRD13";
-pub const BEFORE_SPOILS: &[u8; 8] = b"WARLRD12";
-pub const BEFORE_SHOPS: &[u8; 8] = b"WARLRD11";
-pub const BEFORE_BANDS: &[u8; 8] = b"WARLRD10";
-pub const BEFORE_WAR: &[u8; 8] = b"WARLRD09";
-pub const BEFORE_HASTE: &[u8; 8] = b"WARLRD08";
-pub const BEFORE_LORDS: &[u8; 8] = b"WARLRD07";
-pub const BEFORE_FOG: &[u8; 8] = b"WARLRD06";
-pub const BEFORE_TRADE: &[u8; 8] = b"WARLRD05";
-pub const BEFORE_SAGA: &[u8; 8] = b"WARLRD04";
-pub const BEFORE_SKILLS: &[u8; 8] = b"WARLRD03";
-pub const BEFORE_CRAFTS: &[u8; 8] = b"WARLRD02";
-pub const BEFORE_WILDLIFE: &[u8; 8] = b"WARLRD01";
+/// Something that saves did not always have: the field at the end of `Sim`, and what it is where there was none yet.
+struct Part {
+    #[cfg_attr(not(test), allow(dead_code))]
+    name: &'static str,
+    none: fn() -> postcard::Result<Vec<u8>>,
+    #[cfg(test)]
+    of: fn(&Sim) -> postcard::Result<Vec<u8>>,
+}
+macro_rules! parts {
+    ($($field:ident: $none:expr,)*) => {
+        [$(Part {
+            name: stringify!($field),
+            none: || postcard::to_stdvec(&$none),
+            #[cfg(test)]
+            of: |s| postcard::to_stdvec(&s.$field),
+        }),*]
+    };
+}
+/// In the order they came, which is their order in `Sim`. A new one goes last in both, and that is all a new version
+/// needs: the number of a version says how many of these it has.
+const PARTS: [Part; 13] = parts![
+    wild: Wild::default(),
+    craft: Craft::default(),
+    skills: std::collections::BTreeMap::<Pid, Vec<f32>>::new(),
+    saga: Saga::default(),
+    market: Market::default(),
+    watch: Watch::default(),
+    played: alone(),
+    toil: Toil::default(),
+    fate: Fate::default(),
+    band: Band::default(),
+    shops: Shops::default(),
+    spoils: Spoils::default(),
+    chart: Chart::default(),
+];
+
+/// The first bytes of a save that has this many of the parts. The very first version, 01, had none.
+fn mark(parts: usize) -> [u8; 8] {
+    let n = parts as u8 + 1;
+    [b'W', b'A', b'R', b'L', b'R', b'D', b'0' + n / 10, b'0' + n % 10]
+}
 
 pub fn save_path() -> PathBuf {
     #[cfg(windows)]
@@ -52,68 +79,25 @@ pub fn bring_over(old: &Path, new: &Path) -> std::io::Result<()> {
 }
 
 pub fn encode(s: &Sim) -> Result<Vec<u8>, String> {
-    let mut v = MAGIC.to_vec();
+    let mut v = mark(PARTS.len()).to_vec();
     v.extend(postcard::to_stdvec(s).map_err(|e| e.to_string())?);
     Ok(v)
 }
+/// A land as it was written down before there was this part.
+#[cfg(test)]
+pub fn encode_before(s: &Sim, part: &str) -> Vec<u8> {
+    let had = PARTS.iter().position(|p| p.name == part).unwrap();
+    let mut v = encode(s).unwrap();
+    v.truncate(v.len() - PARTS[had..].iter().map(|p| (p.of)(s).unwrap().len()).sum::<usize>());
+    v[..8].copy_from_slice(&mark(had));
+    v
+}
 pub fn decode(b: &[u8]) -> Result<Sim, String> {
     // Older saves have the same layout with the last parts missing: add those empty, then fill them.
-    let missing = match b.get(..8) {
-        Some(m) if m == MAGIC => 0,
-        Some(m) if m == BEFORE_CHART => 1,
-        Some(m) if m == BEFORE_SPOILS => 2,
-        Some(m) if m == BEFORE_SHOPS => 3,
-        Some(m) if m == BEFORE_BANDS => 4,
-        Some(m) if m == BEFORE_WAR => 5,
-        Some(m) if m == BEFORE_HASTE => 6,
-        Some(m) if m == BEFORE_LORDS => 7,
-        Some(m) if m == BEFORE_FOG => 8,
-        Some(m) if m == BEFORE_TRADE => 9,
-        Some(m) if m == BEFORE_SAGA => 10,
-        Some(m) if m == BEFORE_SKILLS => 11,
-        Some(m) if m == BEFORE_CRAFTS => 12,
-        Some(m) if m == BEFORE_WILDLIFE => 13,
-        _ => return Err("this save is from another version of the game".into()),
-    };
+    let had = (0..=PARTS.len()).find(|&n| b.starts_with(&mark(n))).ok_or("this save is from another version of the game")?;
     let mut v = b[8..].to_vec();
-    if missing > 12 {
-        v.extend(postcard::to_stdvec(&Wild::default()).map_err(|e| e.to_string())?);
-    }
-    if missing > 11 {
-        v.extend(postcard::to_stdvec(&Craft::default()).map_err(|e| e.to_string())?);
-    }
-    if missing > 10 {
-        v.push(0); // nobody has learned anything
-    }
-    if missing > 9 {
-        v.extend(postcard::to_stdvec(&Saga::default()).map_err(|e| e.to_string())?);
-    }
-    if missing > 8 {
-        v.extend(postcard::to_stdvec(&Market::default()).map_err(|e| e.to_string())?);
-    }
-    if missing > 7 {
-        v.extend(postcard::to_stdvec(&Watch::default()).map_err(|e| e.to_string())?);
-    }
-    if missing > 6 {
-        v.extend(postcard::to_stdvec(&alone()).map_err(|e| e.to_string())?);
-    }
-    if missing > 5 {
-        v.extend(postcard::to_stdvec(&Toil::default()).map_err(|e| e.to_string())?);
-    }
-    if missing > 4 {
-        v.extend(postcard::to_stdvec(&Fate::default()).map_err(|e| e.to_string())?);
-    }
-    if missing > 3 {
-        v.extend(postcard::to_stdvec(&Band::default()).map_err(|e| e.to_string())?);
-    }
-    if missing > 2 {
-        v.extend(postcard::to_stdvec(&Shops::default()).map_err(|e| e.to_string())?);
-    }
-    if missing > 1 {
-        v.extend(postcard::to_stdvec(&Spoils::default()).map_err(|e| e.to_string())?);
-    }
-    if missing > 0 {
-        v.extend(postcard::to_stdvec(&Chart::default()).map_err(|e| e.to_string())?);
+    for p in &PARTS[had..] {
+        v.extend((p.none)().map_err(|e| e.to_string())?);
     }
     let mut s: Sim = postcard::from_bytes(&v).map_err(|e| e.to_string())?;
     if s.played.is_empty() || s.played.iter().any(|&r| r == 0 || r as usize >= REALMS) {
@@ -139,7 +123,7 @@ pub fn decode(b: &[u8]) -> Result<Sim, String> {
     if s.world.make_falls() {
         s.settle_fish();
     }
-    if missing > 0 {
+    if had < PARTS.len() {
         s.draw_chart();
     }
     s.near_pastures();

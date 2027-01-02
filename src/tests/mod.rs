@@ -75,17 +75,6 @@ fn meeting_in(seed: u32, rivals: Rivals, posture: Posture, ours: usize, theirs: 
     (s, a, b)
 }
 
-const SAGA: usize = 4 + 2 + 3 + 2 + 2 + 2 + 1; // bytes of an empty one, of an empty market, of an empty watch, of who plays, of who has to rest of who has lost and of who follows whom
-
-/// How many bytes the chart takes, at the very end of a save.
-fn chart(s: &Sim) -> usize {
-    postcard::to_stdvec(&s.chart).unwrap().len()
-}
-/// How many bytes the workshops, what came from them and what was dropped in battle take, at the end of a save.
-fn shops(s: &Sim) -> usize {
-    postcard::to_stdvec(&s.shops).unwrap().len() + postcard::to_stdvec(&s.spoils).unwrap().len() + chart(s)
-}
-
 fn run(s: &mut Sim, seconds: usize) {
     for _ in 0..seconds * 20 {
         s.tick();

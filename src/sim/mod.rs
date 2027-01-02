@@ -328,7 +328,8 @@ pub struct Sim {
     pub shops: Shops,
     /// Weapons dropped in battle. Saves up to 0.1.17 have none.
     pub spoils: Spoils,
-    /// The islands of a campaign. Saves up to 0.1.17 have none. Anything new goes after this.
+    /// The islands of a campaign. Saves up to 0.1.17 have none.
+    /// Anything new that is saved goes after this, and gets a row in `PARTS` in save.rs.
     pub chart: Chart,
     #[serde(skip)]
     pub lords: Vec<lords::Lord>,

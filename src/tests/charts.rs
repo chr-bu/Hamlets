@@ -129,12 +129,7 @@ fn each_kind_of_island_has_the_lords_it_should() {
 fn campaigns_from_before_there_was_a_chart_go_on() {
     let (s, _) = won(7, Rivals::Contested);
     let n = s.set_sail(11, Rivals::Contested, None);
-    let old = |s: &Sim| {
-        let mut b = encode(s).unwrap();
-        b.truncate(b.len() - chart(s));
-        b[..8].copy_from_slice(BEFORE_CHART);
-        decode(&b).unwrap()
-    };
+    let old = |s: &Sim| decode(&encode_before(s, "chart")).unwrap();
     let o = old(&n);
     // The island that was left is theirs, and they are on the next.
     assert!(o.chart.isles.len() == ISLES && o.chart.here == 1 && o.chart.isles[0].won && !o.chart.isles[1].won);
